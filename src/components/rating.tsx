@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's rating (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's rating (Apache-2.0, 0.1.0-beta.26).
 import {
   rating,
   ratingItemValues,
@@ -9,7 +9,12 @@ import {
 } from "@ui-sdk/core/rating"
 import { createContext, useContext, type OctaneNode } from "octane"
 import { usePart, usePrimitive, type PartProps } from "../primitive.js"
-import { controlRender, FieldContext, useJoinField } from "./field-context.js"
+import {
+  controlRender,
+  FieldContext,
+  useJoinField,
+  withLabel,
+} from "./field-context.js"
 import { contentOf, defined } from "./octane.js"
 
 const ItemContext = createContext<{ index: number; step: number } | null>(null)
@@ -31,6 +36,7 @@ function Rating({
   name,
   form,
   loop,
+  previewOnHover,
   getValueLabel,
   controller,
   debug,
@@ -60,6 +66,7 @@ function Rating({
       name: name ?? field?.name,
       form,
       loop,
+      previewOnHover,
       getValueLabel,
       controller,
       debug,
@@ -77,7 +84,7 @@ function Rating({
     {},
     defined({
       ...props,
-      render: controlRender(field, "div", render),
+      render: controlRender(field && withLabel(field, props), "div", render),
       children: stars,
     })
   )

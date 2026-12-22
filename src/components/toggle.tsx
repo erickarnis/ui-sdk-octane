@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's toggle (Apache-2.0, 0.1.0-beta.13). The group's
+// Ported from @ui-sdk/react's toggle (Apache-2.0, 0.1.0-beta.26). The group's
 // type parameter is left out, as in this adapter's parts.
 import {
   toggle,
@@ -119,6 +119,7 @@ export type {
   ToggleIconState,
   ToggleOptions,
   TogglePressedChangeReason,
+  TogglePressedState,
   TogglePrimitive,
   ToggleState,
 } from "@ui-sdk/core/toggle"

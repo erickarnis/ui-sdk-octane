@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's password-input (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's password-input (Apache-2.0, 0.1.0-beta.26).
 import {
   passwordInput,
   type PasswordInputOptions,
@@ -87,14 +87,13 @@ function PasswordInputControl({
   | "disabled"
   | "readOnly"
   | "autoComplete"
-  | "onSelect"
 >): OctaneNode {
   const { field, value, defaultValue } = useContext(ControlContext)
   // The value stays Octane's, so the field is a native controlled or uncontrolled input.
   const element = defined({
     ...props,
     value,
-    defaultValue,
+    defaultValue: value === undefined ? defaultValue : undefined,
     onInput: props.onInput ?? (value === undefined ? undefined : ignore),
     render: controlRender(field, "input", render),
   })

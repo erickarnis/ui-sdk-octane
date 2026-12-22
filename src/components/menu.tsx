@@ -1,10 +1,11 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's menu (Apache-2.0, 0.1.0-beta.13). The type
+// Ported from @ui-sdk/react's menu (Apache-2.0, 0.1.0-beta.26). The type
 // parameters of the content's payload and of a radio group's value are left
 // out, as in this adapter's parts.
 import { formatShortcut } from "@ui-sdk/core"
 import {
   menu as menuPrimitive,
+  type MenuArrowState,
   type MenuCheckboxItemProps,
   type MenuCheckboxItemState,
   type MenuContentProps,
@@ -36,7 +37,9 @@ import {
   Fragment,
   useContext,
   useId,
+  useLayoutEffect,
   useMemo,
+  useState,
   type OctaneNode,
 } from "octane"
 import {
@@ -55,6 +58,7 @@ import {
 } from "../primitive.js"
 import {
   hasChild,
+  NotPlaced,
   Placed,
   usePlaceContent,
   usePlacedContent,
@@ -64,10 +68,10 @@ import { contentOf, defined } from "./octane.js"
 import {
   Connected,
   renderPopup,
-  sheetViewport,
   useControllerEntry,
   useOwnContainer,
   usePopupContainer,
+  useSheetViewport,
   type PopupContainer,
 } from "./popup.js"
 
@@ -91,6 +95,17 @@ const ItemContext = createContext<{
 
 function useMenu() {
   return useHandle(menuPrimitive)
+}
+
+// The platform arrives after the first render, and a hint without `mod`
+// changes no attribute, so nothing else renders the item again.
+function useApple(menu: ReturnType<typeof useMenu>, listen: boolean) {
+  const [, setApple] = useState(menu.state.apple)
+  useLayoutEffect(() => {
+    if (!listen) return
+    return menu.instance.subscribe(() => setApple(menu.instance.get().apple))
+  }, [menu.instance, listen])
+  return menu.state.apple
 }
 
 // The name of the radio group around the part rendering, in this menu.
@@ -132,23 +147,21 @@ const Menu = descriptorChildren(
     useControllerEntry(options.controller, menu)
     // A data menu renders its content, unless the app placed a MenuContent: in
     // the markup, or inside a component of its own.
-    const found = hasChild(children, MenuContent)
-    const [placed, place] = usePlacedContent(!!items && !found)
-    const own = placed || found
+    const found = !!items && hasChild(children, MenuContent)
+    const [place, own] = usePlacedContent(!!items && !found)
+    const body = <Placed value={place}>{children}</Placed>
     return (
       <HandleScope handle={menu}>
         <ContainerContext value={container}>
           {/* A menu inside this one's content is no item of the menubar. */}
-          <MenubarContext value={null}>
-            <Placed value={place}>{children}</Placed>
-          </MenubarContext>
-          <Placed value={null}>
-            {items && !own ? (
+          {menubar ? <MenubarContext value={null}>{body}</MenubarContext> : body}
+          {items && !found ? (
+            <NotPlaced own={own}>
               <MenuContent>
                 <MenuItems items={items} />
               </MenuContent>
-            ) : null}
-          </Placed>
+            </NotPlaced>
+          ) : null}
         </ContainerContext>
       </HandleScope>
     )
@@ -258,14 +271,15 @@ function MenuContent({
     keepMounted,
   })
   // Submenus render inside their parent's popup.
-  const nested = menu.api.root() !== menu.api
+  const nested = menu.state.nested
+  const viewport = useSheetViewport(menu, render)
   const element = usePart(
     menu,
     "content",
     content,
     defined({
       ...props,
-      render: nested ? render : sheetViewport(menu, render),
+      render: nested ? render : viewport,
     })
   )
   return element && (nested ? element : renderPopup(element, target))
@@ -289,6 +303,7 @@ function MenuItem({
   MenuItemProps): OctaneNode {
   const menu = useMenu()
   const id = useId()
+  const apple = useApple(menu, !!shortcut)
   const item = defined({
     id,
     value,
@@ -302,7 +317,7 @@ function MenuItem({
   const content = (state: MenuItemState) => {
     // Read now: JSX reads a property only when Octane renders the element.
     const shown = contentOf(children, state)
-    const keys = shortcut ? formatShortcut(shortcut, menu.state.apple) : null
+    const keys = shortcut ? formatShortcut(shortcut, apple) : null
     return (
       <>
         {shown}
@@ -382,6 +397,7 @@ function MenuRadioGroup({
   const part = defined({
     id: group,
     name: group,
+    unnamed: name === undefined,
     value,
     defaultValue,
     onValueChange,
@@ -468,6 +484,15 @@ function MenuItemIcon({
   menu.instance.use(core.menuItemIcons)
   const part = defined({ id: useId(), mirror })
   return usePart(menu, "item-icon", part, defined({ ...props, render }), "span")
+}
+
+/**
+ * An arrow on the content's edge that points at the trigger.
+ */
+function MenuArrow(props: PartProps<"div", MenuArrowState>): OctaneNode {
+  const menu = useMenu()
+  menu.instance.use(core.menuArrow)
+  return usePart(menu, "arrow", {}, props)
 }
 
 /**
@@ -638,6 +663,7 @@ function MenuItems({ items }: { items: MenuData }): OctaneNode {
 export { createMenuController } from "@ui-sdk/core/menu"
 export type {
   MenuApi,
+  MenuArrowState,
   MenuCheckboxItemProps,
   MenuCheckboxItemState,
   MenuActionDetails,
@@ -676,6 +702,7 @@ export type {
 
 export {
   Menu,
+  MenuArrow,
   MenuCheckboxItem,
   MenuContent,
   MenuContextTrigger,

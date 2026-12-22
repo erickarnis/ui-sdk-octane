@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's token-input (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's token-input (Apache-2.0, 0.1.0-beta.26).
 import {
   tokenInput,
   type Token,
@@ -129,9 +129,7 @@ function TokenInputEditor({
   // touches it again, since the object stays the same, and leaves anything
   // typed into it before hydration to the core.
   const [html] = useState(() =>
-    trustHTML(
-      core.renderStaticHtml(input.state.value, input.api.internal.describe)
-    )
+    trustHTML(core.renderStaticHtml(input.state.value))
   )
   const element = {
     ...props,

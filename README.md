@@ -4,11 +4,11 @@
 
 UI SDK ships adapters for React, Vue, Svelte, Solid and Web Components. This is one for Octane: a port of `@ui-sdk/react`.
 
-- **All 67 component entries** `@ui-sdk/react` exports, plus `createParts`, `usePrimitive` and `usePart` for components of your own.
-- **Passes UI SDK's own test suite.** 7,524 of upstream's Playwright tests run unchanged against this adapter and pass, server rendering included. The 6 that fail, two accessibility checks of the tree in three variants, also fail on `@ui-sdk/react`. To be investigated. 
-- **Written as Octane, not as React.** JSX that Octane compiles, hook dependencies it infers, the browser's own events. It's Octaney.
-- **Measured against `@ui-sdk/react`.** On the same fixtures it takes 0.9 to 1.8 times as long, and no more than 1.2 times in eight of the twelve scenarios. Most of that time is taken by Octane and core, not the adapter (`pnpm bench`).
-- **Vite and Astro**, on Octane 0.25.0.
+- **All 68 component entries** `@ui-sdk/react` exports, including Stepper. Use `PartAttributesProvider` to set props across a primitive’s parts.
+- **Tested against UI SDK’s Playwright suite**, including server rendering. [Known failures](conformance/known.json) also reproduce on the matching React adapter.
+- **Native browser events.** Octane compiles the JSX and infers hook dependencies.
+- **Performance comparisons.** Run `pnpm bench` to compare render time and DOM changes with `@ui-sdk/react` on the same fixtures.
+- **Vite and Astro**, on Octane 0.43.0.
 
 > **Unofficial and experimental.** Not affiliated with Vercel or the Octane project. UI SDK and Octane are both in beta, and each release of this package works with exactly one version of `@ui-sdk/core`. It is not on npm yet.
 
@@ -49,7 +49,7 @@ Until the package is on npm, build a tarball from a checkout (`pnpm pack`) and i
 
 - **Vite:** nothing to configure. `octane/compiler/vite` compiles the package's source.
 - **Astro:** add the `uiSdkOctane()` plugin from `ui-sdk-octane/vite`.
-- **`@ui-sdk/core`:** install exactly `0.1.0-beta.17`.
+- **`@ui-sdk/core`:** install exactly `0.1.0-beta.26`.
 
 ## Differences from `@ui-sdk/react`
 
@@ -63,7 +63,7 @@ Until the package is on npm, build a tarball from a checkout (`pnpm pack`) and i
 
 | Command | What it runs |
 | --- | --- |
-| `pnpm conformance` | UI SDK's own Playwright specs, fetched at the commit that released the pinned core, against this adapter and against `@ui-sdk/react` as the oracle. Upstream's React fixtures are compiled for Octane as they are. |
+| `pnpm conformance` | UI SDK's own Playwright specs, fetched at the commit that released the pinned core, against this adapter. Add `--oracle` to compare with `@ui-sdk/react`. Upstream's React fixtures are compiled for Octane as they are. |
 | `pnpm test` | The adapter and `@ui-sdk/react` rendering the same source, driven with the same steps and compared. |
 | `pnpm test:modes` | Server rendering, hydration, `StrictMode`, `<Activity>`, several roots on a page, transitions and Suspense. |
 | `pnpm test:components` | A page of checks for every component. |

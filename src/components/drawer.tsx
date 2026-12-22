@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's drawer (Apache-2.0, 0.1.0-beta.13). The
+// Ported from @ui-sdk/react's drawer (Apache-2.0, 0.1.0-beta.26). The
 // content's payload type parameter is left out, as in this adapter's parts.
 import type {
   DialogShortcutProps,
@@ -29,10 +29,10 @@ import { defined } from "./octane.js"
 import {
   Connected,
   renderPopup,
-  sheetViewport,
   useControllerEntry,
   useOwnContainer,
   usePopupContainer,
+  useSheetViewport,
   type PopupContainer,
 } from "./popup.js"
 
@@ -137,11 +137,12 @@ function DrawerContent({
 }: PartProps<"div", DrawerContentState> & DrawerContentProps): OctaneNode {
   const handle = useHandle(drawer)
   const target = usePopupContainer(useOwnContainer(container, ContainerContext))
+  const viewport = useSheetViewport(handle, render)
   const element = usePart(
     handle,
     "content",
     defined({ initialFocus, finalFocus, keepMounted }),
-    defined({ ...props, render: sheetViewport(handle, render) })
+    defined({ ...props, render: viewport })
   )
   return element && renderPopup(element, target)
 }

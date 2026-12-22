@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's preferences (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's preferences (Apache-2.0, 0.1.0-beta.26).
 import { preferencesScript, type PreferenceLike } from "@ui-sdk/core"
 import {
   useCallback,
@@ -80,12 +80,16 @@ function Preferences({
     () => false,
     () => true
   )
-  const subscribe = useCallback(
-    (listener: () => void) => {
-      const stops = list.map((preference) => preference.subscribe(listener))
-      return () => stops.forEach((stop) => stop())
+  const subscribe = useCallback((listener: () => void) => {
+    // Written as the value changes, not once Octane renders, so a transition
+    // the same press starts, like a release, already reads the new CSS.
+    const change = () => {
+      show(list, element.current)
+      listener()
     }
-  )
+    const stops = list.map((preference) => preference.subscribe(change))
+    return () => stops.forEach((stop) => stop())
+  })
   // One string, so the snapshot compares equal until a value changes.
   const values = useSyncExternalStore(
     subscribe,

@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's listbox (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's listbox (Apache-2.0, 0.1.0-beta.26).
 import {
   listbox as listboxPrimitive,
   type ListData,
@@ -192,6 +192,7 @@ export type {
   ListboxItemState,
   ListboxOptions,
   ListboxPrimitive,
+  ListboxSharedOptions,
   ListboxState,
   ListboxValue,
   ListboxValueChangeReason,

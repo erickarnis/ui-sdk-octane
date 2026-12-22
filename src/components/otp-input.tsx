@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's otp-input (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's otp-input (Apache-2.0, 0.1.0-beta.26).
 import {
   otpInput,
   type OTPInputOptions,
@@ -38,6 +38,10 @@ type InputProps = Pick<
   | "aria-labelledby"
   | "aria-describedby"
   | "aria-invalid"
+  | "aria-busy"
+  | "aria-required"
+  | "aria-errormessage"
+  | "aria-details"
 >
 
 // Content, then the input after it, with function children resolved.
@@ -76,7 +80,8 @@ function OTPInputControl(props: InputProps) {
 
 /**
  * The root: the slots, and the one real input over them. `id`, `autoFocus`
- * and the `aria-*` naming props go to that input.
+ * and the `aria-*` props for a field, like `aria-label`, `aria-invalid` and
+ * `aria-busy`, go to that input.
  */
 function OTPInput({
   disabled,
@@ -87,6 +92,10 @@ function OTPInput({
   "aria-labelledby": labelledBy,
   "aria-describedby": describedBy,
   "aria-invalid": invalid,
+  "aria-busy": busy,
+  "aria-required": required,
+  "aria-errormessage": errorMessage,
+  "aria-details": details,
   children,
   ...props
 }: OTPInputOptions & InputProps & DivProps<OTPInputState>): OctaneNode {
@@ -100,6 +109,10 @@ function OTPInput({
         "aria-labelledby": labelledBy,
         "aria-describedby": describedBy,
         "aria-invalid": invalid,
+        "aria-busy": busy,
+        "aria-required": required,
+        "aria-errormessage": errorMessage,
+        "aria-details": details,
       })}
     />
   )

@@ -1,4 +1,4 @@
-// Ported from @ui-sdk/react's toast (Apache-2.0, 0.1.0-beta.13). Toasts. The
+// Ported from @ui-sdk/react's toast (Apache-2.0, 0.1.0-beta.26). Toasts. The
 // region and its parts live in `toast-parts.ts`, which the overlay host
 // shares. Core's `Toast` and `ToastAction` types end in `Data` here, since
 // the components have their names.
@@ -16,6 +16,7 @@ export type {
   ToastItem,
   ToastOptions,
   ToastPauseReason,
+  ToastProgressState,
   ToastRegionOptions,
   ToastRegionPrimitive,
   ToastRegionState,
@@ -30,6 +31,7 @@ export {
   ToastAction,
   ToastClose,
   ToastDescription,
+  ToastProgress,
   ToastRegion,
   type ToastRegionProps,
   ToastTitle,

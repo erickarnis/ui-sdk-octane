@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's color-picker (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's color-picker (Apache-2.0, 0.1.0-beta.26).
 import {
   colorPicker,
   type ColorPickerChannelInputProps,
@@ -151,10 +151,12 @@ function ColorPickerInput({
   render,
   ...props
 }: InputProps<ColorPickerState>): OctaneNode {
+  // Its own key, so each input of a picker binds and follows the value.
+  const id = useId()
   return usePart(
     colorPicker,
     "input",
-    {},
+    { id },
     { ...props, render: startsAt(render) },
     "input"
   )

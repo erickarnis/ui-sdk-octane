@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's carousel (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's carousel (Apache-2.0, 0.1.0-beta.26).
 import {
   carousel,
   type CarouselControlProps,
@@ -54,6 +54,7 @@ function Carousel({
   skipSnaps,
   dragFree,
   drag,
+  disabled,
   controller,
   debug,
   ...props
@@ -76,6 +77,7 @@ function Carousel({
       skipSnaps,
       dragFree,
       drag,
+      disabled,
       controller,
       debug,
     })

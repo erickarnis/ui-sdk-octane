@@ -10,11 +10,11 @@ import {
   createContext,
   isChildrenBlock,
   isValidElement,
-  useCallback,
   useContext,
+  useId,
   useLayoutEffect,
   useReducer,
-  useRef,
+  useState,
   type OctaneNode,
 } from "octane"
 import { isProps, type PropValue } from "../render-element.js"
@@ -49,52 +49,114 @@ function hasChild(children: OctaneNode, type: PropValue): boolean {
 
 // Where a root's content part says it's there. `hasChild` can't see a part
 // inside a component of the app's own, like a styled `SelectContent`, so the
-// part tells its root when it mounts, before the page paints.
-const PlacedContext = createContext<(() => () => void) | null>(null)
+// part tells its root as it renders, which the root's own part reads after it.
+function createPlacing(rerender: () => void) {
+  // The content parts that rendered since the root last rendered, by id, and
+  // the ones that mounted.
+  let rendered = new Set<string>()
+  const mounted = new Set<string>()
+  // Parts that rendered and didn't mount in that commit, like one that
+  // suspended, which count once they mount.
+  const unmounted = new Set<string>()
+  // As of the last commit: whether the root would render its own part, and
+  // whether that part showed.
+  let fallback: "inactive" | "wanted" = "inactive"
+  let display: "own" | "placed" = "placed"
+  const changed = () => {
+    if (fallback === "wanted") rerender()
+  }
+  return {
+    // A render that never commits, like one that suspends in a transition or
+    // one inside a hidden Activity, leaves nothing behind once the root renders.
+    begin: () => {
+      rendered = new Set()
+    },
+    // Safe to repeat, as a render may be.
+    render: (id: string) => {
+      rendered.add(id)
+    },
+    mount(id: string) {
+      mounted.add(id)
+      unmounted.delete(id)
+      changed()
+      return () => {
+        mounted.delete(id)
+        changed()
+      }
+    },
+    placed: () =>
+      mounted.size > 0 || [...rendered].some((id) => !unmounted.has(id)),
+    showed(value: boolean) {
+      display = value ? "own" : "placed"
+    },
+    // After a commit, an own part out of step renders again.
+    settle(wants: boolean) {
+      fallback = wants ? "wanted" : "inactive"
+      for (const id of rendered) {
+        if (!mounted.has(id)) unmounted.add(id)
+      }
+      if (wants && display !== (mounted.size ? "placed" : "own")) rerender()
+    },
+  }
+}
+
+type Placing = ReturnType<typeof createPlacing>
+const PlacedContext = createContext<Placing | null>(null)
 
 /**
- * For a root that renders its own content part when the app places none:
- * whether one is placed, and the value of the provider its children go in.
- * Its own part goes in `<Placed value={null}>`, so it doesn't count. `wanted`
- * is whether the root would render its own part now. Placed parts always
- * count, so a root that gets its items later already knows about them, but
- * only one it renders a part for renders again when they mount or leave.
+ * For a root that renders its own content part when the app places none: the
+ * value of the provider its children go in, and what `NotPlaced`, which holds
+ * its own part, takes. `wanted` is whether the root would render its own part
+ * now. Placed parts always count, so a root that gets its items later already
+ * knows about them, but only one it renders a part for renders again when
+ * they mount or leave.
  */
 function usePlacedContent(wanted: boolean) {
-  const placed = useRef(0)
-  const rendersOwn = useRef(wanted)
-  const [, rerender] = useReducer((count: number) => count + 1, 0)
-  const seen = placed.current > 0
-  // Children's effects run first, so this sees parts placed or removed in the
-  // same commit, whose own calls still read the last commit's `rendersOwn`.
-  // `null` runs it after every render, as React's effect without dependencies does.
+  const [version, rerender] = useReducer((count: number) => count + 1, 0)
+  const [placing] = useState(() => createPlacing(rerender))
+  placing.begin()
+  // Children's effects run first, so this sees the parts that mounted or left
+  // in this commit. `null` runs it after every render, as React's effect
+  // without dependencies does.
   useLayoutEffect(() => {
-    rendersOwn.current = wanted
-    if (wanted && placed.current > 0 !== seen) {
-      rerender()
-    }
+    placing.settle(wanted)
   }, null)
-  const register = useCallback(() => {
-    placed.current += 1
-    if (rendersOwn.current) {
-      rerender()
-    }
-    return () => {
-      placed.current -= 1
-      if (rendersOwn.current && !placed.current) {
-        rerender()
-      }
-    }
-  }, [])
-  return [seen, register] as const
+  return [placing, { placing, version }] as const
 }
 
 // A context is its own provider in Octane.
 const Placed = PlacedContext
 
+/**
+ * Called by a content part, so its root doesn't render one of its own as
+ * well. It says so while it renders, so the server and the first render
+ * already show one part.
+ */
 function usePlaceContent() {
-  const register = useContext(PlacedContext)
-  useLayoutEffect(() => register?.(), [register])
+  const placing = useContext(PlacedContext)
+  const id = useId()
+  placing?.render(id)
+  useLayoutEffect(() => placing?.mount(id), [placing, id])
+}
+
+/**
+ * Renders a root's own content part while the app places none, without
+ * counting it as placed. It goes after the root's children, which have
+ * rendered by then.
+ */
+function NotPlaced({
+  own,
+  children,
+}: {
+  own: { placing: Placing; version: number }
+  children: OctaneNode
+}): OctaneNode {
+  const { placing } = own
+  const placed = placing.placed()
+  useLayoutEffect(() => {
+    placing.showed(!placed)
+  }, null)
+  return placed ? null : <Placed value={null}>{children}</Placed>
 }
 
 const notLabelKey = Symbol.for("ui-sdk.not-label")
@@ -120,7 +182,7 @@ function learnLabels(
     learnLabels: (find: (keys: ReadonlySet<string>) => Learned[]) => void
   },
   children: OctaneNode,
-  skip: ReadonlySet<PropValue>
+  skip?: ReadonlySet<PropValue>
 ) {
   internal.learnLabels((keys) => {
     const found: Learned[] = []
@@ -132,7 +194,7 @@ function learnLabels(
       const type: unknown = node.type
       const props = propsOf(node)
       const decoration =
-        skip.has(type) ||
+        skip?.has(type) ||
         (typeof type === "function" && notLabels.has(type)) ||
         props["aria-hidden"]
       return decoration ? "" : text(props.children)
@@ -169,6 +231,7 @@ export {
   hasChild,
   learnLabels,
   notLabel,
+  NotPlaced,
   Placed,
   usePlaceContent,
   usePlacedContent,

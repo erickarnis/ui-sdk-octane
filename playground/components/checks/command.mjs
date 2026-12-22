@@ -2,7 +2,7 @@ export default async function command(t) {
   const { page } = t
   const shown = (list) => page.locator(list + " [role=option]:visible").evaluateAll((els) => els.map((el) => el.id || el.textContent).join(","))
   t.eq("an always-open list: the input controls the listbox and highlights the first command", [await t.attr("#cmd-input", "role"), await t.attr("#cmd-input", "aria-controls"), await t.attr("#cmd-input", "aria-activedescendant"), await t.attr("#cmd-list", "role")].join(" "), "combobox cmd-list cmd-copy listbox")
-  t.eq("a shortcut is shown for the platform and given to screen readers", (await t.attr("#cmd-copy", "aria-keyshortcuts")) + " " + (await t.text("#cmd-copy-keys")).replace(/[⁦⁩]/g, ""), "Control+Shift+C Ctrl+Shift+C")
+  t.eq("a shortcut is shown for the platform and given to screen readers", (await t.attr("#cmd-copy", "aria-keyshortcuts")) + " " + (await t.text("#cmd-copy-keys")).replace(/[⁦⁩]/g, ""), t.mac ? "Meta+Shift+C ⇧⌘C" : "Control+Shift+C Ctrl+Shift+C")
   t.eq("only the first page shows", await shown("#cmd-list"), "cmd-copy,cmd-paste,cmd-cut,cmd-theme")
   await page.focus("#cmd-input")
   await t.press("ArrowDown")
@@ -47,6 +47,6 @@ export default async function command(t) {
   await t.press("Enter")
   t.eq("data: typing and Enter run the match", await t.text("#dcmd-ran"), "save")
   await page.fill("#dcmd-input", "")
-  await t.press("Control+o")
+  await t.press(`${t.mod}+o`)
   t.eq("data: a command's shortcut runs it", await t.text("#dcmd-ran"), "open")
 }

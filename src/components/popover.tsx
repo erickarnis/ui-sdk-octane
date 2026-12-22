@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's popover (Apache-2.0, 0.1.0-beta.13). The
+// Ported from @ui-sdk/react's popover (Apache-2.0, 0.1.0-beta.26). The
 // content's payload type parameter is left out, as in this adapter's parts.
 import {
   popover,
@@ -24,10 +24,10 @@ import { defined } from "./octane.js"
 import {
   Connected,
   renderPopup,
-  sheetViewport,
   useControllerEntry,
   useOwnContainer,
   usePopupContainer,
+  useSheetViewport,
   type PopupContainer,
 } from "./popup.js"
 
@@ -139,9 +139,10 @@ function PopoverContent({
     inline,
   })
   const handle = useHandle(popover)
+  const viewport = useSheetViewport(handle, render)
   const element = usePart(handle, "content", content, {
     ...props,
-    render: sheetViewport(handle, render),
+    render: viewport,
   })
   return element && (inline ? element : renderPopup(element, target))
 }

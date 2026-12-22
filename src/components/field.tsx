@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's field (Apache-2.0, 0.1.0-beta.13). Each part
+// Ported from @ui-sdk/react's field (Apache-2.0, 0.1.0-beta.26). Each part
 // inside a field is its own small component here, where upstream has one
 // generic `InField`, and what a description describes is a tagged union, so
 // nothing is asserted about which primitive a handle belongs to.
@@ -206,10 +206,11 @@ function ControlInField({
   rest: Props
 }) {
   const [props, element] = ownDescription(rest, render)
-  const { id, "aria-describedby": describedBy } = props
+  const { id, "aria-describedby": describedBy, "aria-label": label } = props
   const control = {
     ...(typeof id === "string" && { id }),
     ...(typeof describedBy === "string" && { describedBy }),
+    ...(typeof label === "string" && { label }),
   }
   const user = defined({ ...props, render: element, name: name ?? field.name })
   return usePart(field, "control", control, user, "input")

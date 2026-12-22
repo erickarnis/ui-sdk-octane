@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's date-picker (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's date-picker (Apache-2.0, 0.1.0-beta.26).
 import {
   datePicker as datePickerPrimitive,
   type DatePickerContentProps,
@@ -18,6 +18,7 @@ import {
   Fragment,
   useContext,
   useMemo,
+  useRef,
   type OctaneNode,
 } from "octane"
 import * as internal from "../internal.js"
@@ -38,13 +39,13 @@ import {
   CalendarPrevious,
 } from "./calendar.js"
 import { CalendarContext, type CalendarHandle } from "./calendar-context.js"
-import { ownDescription, useFieldControl } from "./field-context.js"
+import { FieldContext, ownDescription, useFieldControl } from "./field-context.js"
 import { contentOf, defined } from "./octane.js"
 import {
   renderPopup,
-  sheetViewport,
   useOwnContainer,
   usePopupContainer,
+  useSheetViewport,
   type PopupContainer,
 } from "./popup.js"
 
@@ -223,7 +224,10 @@ function DatePickerInput({
 > &
   DatePickerInputProps): OctaneNode {
   const picker = useDatePicker("DatePickerInput")
-  // Field names the first input. The core writes the text as it changes, so Octane only renders where it starts.
+  // Field names the first input. The core writes the text as it changes, so
+  // Octane only renders where it starts. A later default would change the text
+  // behind Octane's back, and Octane would then miss the edit that clears it.
+  const start = useRef<{ text: unknown } | undefined>(undefined)
   const input = (merged: Props, state: DatePickerInputState) => {
     const field = picker.field && !end ? picker.field : undefined
     const [own, element] = field
@@ -231,9 +235,10 @@ function DatePickerInput({
       : [merged, render]
     const attrs: Props = field ? field.props(own) : own
     const { value, ...rest } = attrs
+    start.current ??= { text: value }
     return renderElement(
       "input",
-      { ...rest, defaultValue: value },
+      { ...rest, defaultValue: start.current.text },
       element,
       state
     )
@@ -331,12 +336,18 @@ function DatePickerContent({
           </>
         )
       : children
+  const viewport = useSheetViewport(picker, render)
   const element = usePart(picker, "content", content, {
     ...props,
     children: body,
-    render: sheetViewport(picker, render),
+    render: viewport,
   })
-  return element && renderPopup(element, target)
+  // A field around the date picker doesn't reach into its popup: an input there is its own.
+  return (
+    element && (
+      <FieldContext value={null}>{renderPopup(element, target)}</FieldContext>
+    )
+  )
 }
 
 /**

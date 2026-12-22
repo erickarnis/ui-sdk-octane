@@ -121,10 +121,12 @@ for (const [key, { octane }] of outcomes) {
 }
 
 const known = existsSync(knownFile) ? JSON.parse(readFileSync(knownFile, "utf8")) : {}
+// Platform-specific keyboard failures must still fail on other hosts.
+const applies = (key) => typeof known[key] === "string" || !!known[key]?.[process.platform]
 const onReact = (key) => outcomes.get(key)?.react
-const unexpected = count.failed.filter((key) => !(key in known))
+const unexpected = count.failed.filter((key) => !applies(key))
 const stale = Object.keys(known).filter(
-  (key) => ["passed", "flaky"].includes(outcomes.get(key)?.octane)
+  (key) => applies(key) && ["passed", "flaky"].includes(outcomes.get(key)?.octane)
 )
 const whose = (key) =>
   onReact(key) === undefined
@@ -146,12 +148,12 @@ if (update) {
   const reason = (key) =>
     known[key] ??
     (onReact(key) === "failed"
-      ? "Fails on @ui-sdk/react 0.1.0-beta.17 too."
+      ? "Fails on @ui-sdk/react 0.1.0-beta.26 too."
       : "Unexplained.")
   const next = Object.fromEntries(
     [
       // Entries this run did not reach stay as they are.
-      ...Object.keys(known).filter((key) => outcomes.get(key)?.octane === undefined),
+      ...Object.keys(known).filter((key) => !applies(key) || outcomes.get(key)?.octane === undefined),
       ...count.failed,
     ]
       .sort((a, b) => a.localeCompare(b))

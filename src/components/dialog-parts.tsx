@@ -1,6 +1,7 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's dialog-parts (Apache-2.0, 0.1.0-beta.13). The
+// Ported from @ui-sdk/react's dialog-parts (Apache-2.0, 0.1.0-beta.26). The
 // content's payload type parameter is left out, as in this adapter's parts.
+import type { Primitive } from "@ui-sdk/core"
 import type {
   AlertDialogController,
   dialog as dialogPrimitive,
@@ -15,6 +16,8 @@ import type {
   DialogShortcutState,
   DialogTriggerProps,
   DialogTriggerState,
+  DialogViewportProps,
+  DialogViewportState,
 } from "@ui-sdk/core/dialog"
 import { createContext, useContext, type OctaneNode } from "octane"
 import { HandleScope, useHandle, useNearest } from "../internal.js"
@@ -24,6 +27,8 @@ import {
   usePart,
   usePrimitive,
   type PartProps,
+  type PrimitiveHandle,
+  type RenderProp,
 } from "../primitive.js"
 import { defined } from "./octane.js"
 import {
@@ -33,7 +38,6 @@ import {
   useOwnContainer,
   usePopupContainer,
   type PopupContainer,
-  type sheetViewport,
 } from "./popup.js"
 
 type TriggerPartProps = Omit<
@@ -58,12 +62,17 @@ const TriggerContext = createContext<{ shortcut?: string | undefined } | null>(
 
 const text = (state: DialogShortcutState) => state.text
 
+type UseViewport = <State extends object>(
+  popup: PrimitiveHandle<Primitive>,
+  render?: RenderProp<State>
+) => RenderProp<State> | undefined
+
 // Dialog and AlertDialog render the same parts over their own primitive.
-// `viewport` renders the viewport around the content, for a dialog that can present as a sheet.
+// `useViewport` renders the viewport around the content, for a dialog that can present as a sheet.
 function dialogParts(
   primitive: typeof dialogPrimitive,
   name: string,
-  viewport?: typeof sheetViewport
+  useViewport: UseViewport = (_, render) => render
 ) {
   const parts = createParts(primitive, {
     title: "h2",
@@ -73,6 +82,8 @@ function dialogParts(
   })
   // Where the popup renders. Set on the root or the content.
   const ContainerContext = createContext<PopupContainer>(undefined)
+  // The dialog of the viewport the app placed, whose content renders inside as it is.
+  const ViewportContext = createContext<unknown>(null)
 
   function Root({
     children,
@@ -127,10 +138,31 @@ function dialogParts(
     )
   }
 
-  function Backdrop(props: PartProps<"div", DialogBackdropState>) {
+  function Backdrop(props: PartProps<"div", DialogBackdropState>): OctaneNode {
     const target = usePopupContainer(useContext(ContainerContext))
     const element = usePart(primitive, "backdrop", {}, props)
     return element && renderPopup(element, target)
+  }
+
+  function Viewport({
+    keepMounted,
+    ...props
+  }: PartProps<"div", DialogViewportState> & DialogViewportProps): OctaneNode {
+    const handle = useHandle(primitive)
+    const target = usePopupContainer(useContext(ContainerContext))
+    const element = usePart(
+      handle,
+      "viewport",
+      defined({ placed: true, keepMounted }),
+      props
+    )
+    return (
+      element && (
+        <ViewportContext value={handle}>
+          {renderPopup(element, target)}
+        </ViewportContext>
+      )
+    )
   }
 
   function Content({
@@ -141,23 +173,47 @@ function dialogParts(
     container,
     render,
     ...props
-  }: ContentPartProps) {
+  }: ContentPartProps): OctaneNode {
     const handle = useHandle(primitive)
     const target = usePopupContainer(
       useOwnContainer(container, ContainerContext)
     )
+    const withViewport = useViewport(handle, render)
+    const placed = useContext(ViewportContext) === handle
     const element = usePart(
       handle,
       "content",
-      defined({ initialFocus, finalFocus, keepMounted, inline }),
+      defined({
+        initialFocus,
+        finalFocus,
+        keepMounted,
+        inline,
+        // Core warns that it does nothing in a viewport.
+        container: placed ? container : undefined,
+      }),
       defined({
         ...props,
-        render: viewport ? viewport(handle, render) : render,
+        render: placed ? render : withViewport,
       })
     )
-    return element && (inline ? element : renderPopup(element, target))
+    return (
+      element && (inline || placed ? element : renderPopup(element, target))
+    )
   }
 
+  return {
+    Root,
+    Trigger,
+    Backdrop,
+    Viewport,
+    Content,
+    Title: parts.Title,
+    Description: parts.Description,
+    Close: parts.Close,
+  }
+}
+
+function dialogShortcut(primitive: typeof dialogPrimitive, name: string) {
   function ShortcutPart({
     inherited,
     shortcut,
@@ -173,7 +229,7 @@ function dialogParts(
     )
   }
 
-  function Shortcut(props: ShortcutPartProps): OctaneNode {
+  return function Shortcut(props: ShortcutPartProps): OctaneNode {
     const trigger = useContext(TriggerContext)
     if (useNearest(primitive))
       return <ShortcutPart {...props} inherited={trigger?.shortcut} />
@@ -181,23 +237,13 @@ function dialogParts(
     if (trigger) return null
     throw new Error(`${name} parts must be used inside <${name}>.`)
   }
-
-  return {
-    Root,
-    Trigger,
-    Backdrop,
-    Content,
-    Title: parts.Title,
-    Description: parts.Description,
-    Close: parts.Close,
-    Shortcut,
-  }
 }
 
 export {
   type ClosePartProps,
   type ContentPartProps,
   dialogParts,
+  dialogShortcut,
   type ShortcutPartProps,
   type TriggerPartProps,
 }

@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's segmented-control (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's segmented-control (Apache-2.0, 0.1.0-beta.26).
 import {
   segmentedControl,
   type SegmentedControlController,
@@ -10,6 +10,7 @@ import {
 } from "@ui-sdk/core/segmented-control"
 import { useContext, type OctaneNode } from "octane"
 import { controlRender, FieldContext, useJoinField } from "./field-context.js"
+import { useToolbarScope } from "./toolbar-context.js"
 import {
   createParts,
   usePart,
@@ -46,6 +47,7 @@ function SegmentedControl<T extends string = string>({
     "defaultValue" | "onChange" | "onSelect"
   >): OctaneNode {
   const field = useJoinField(useContext(FieldContext))
+  const toolbar = useToolbarScope()
   const control = usePrimitive(
     segmentedControl,
     defined({
@@ -66,6 +68,7 @@ function SegmentedControl<T extends string = string>({
       // `T` is one of `string` for every value it is given.
       controller: controller as SegmentedControlController | undefined,
       debug,
+      toolbar,
     })
   )
   return usePart(
@@ -115,6 +118,7 @@ export type {
   SegmentedControlChangeOptions,
   SegmentedControlController,
   SegmentedControlDirection,
+  SegmentedControlIndicatorProps,
   SegmentedControlIndicatorState,
   SegmentedControlItemProps,
   SegmentedControlItemState,

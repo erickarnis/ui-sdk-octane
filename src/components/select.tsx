@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's select (Apache-2.0, 0.1.0-beta.13). `Select`
+// Ported from @ui-sdk/react's select (Apache-2.0, 0.1.0-beta.26). `Select`
 // reads its children for a `SelectContent` and for its items' labels, so it
 // is marked `descriptorChildren`: Octane then hands it the children written
 // in a template as elements, not as a compiled block. The rest take theirs as
@@ -7,14 +7,21 @@
 import {
   select as selectPrimitive,
   type ListData,
+  type SelectArrowState,
+  type SelectClearProps,
+  type SelectClearState,
   type SelectContentProps,
   type SelectContentState,
   type SelectEmptyState,
+  type SelectInputState,
   type SelectItemIconProps,
   type SelectItemIconState,
+  type SelectItemIndicatorProps,
+  type SelectItemIndicatorState,
   type SelectItemTextState,
   type SelectOptions,
   type SelectSelectAllState,
+  type SelectStatusState,
   type SelectTriggerProps,
   type SelectTriggerState,
   type SelectValueProps,
@@ -29,7 +36,13 @@ import {
   useId,
   type OctaneNode,
 } from "octane"
-import { HandleScope, useAround, useHandle, useNearest } from "../internal.js"
+import {
+  HandleScope,
+  sharesProps,
+  useAround,
+  useHandle,
+  useNearest,
+} from "../internal.js"
 import {
   createParts,
   renderElement,
@@ -42,6 +55,7 @@ import {
   hasChild,
   learnLabels,
   notLabel,
+  NotPlaced,
   Placed,
   usePlaceContent,
   usePlacedContent,
@@ -59,25 +73,22 @@ import {
 import {
   Connected,
   renderPopup,
-  sheetViewport,
   useControllerEntry,
   useOwnContainer,
   usePopupContainer,
+  useSheetViewport,
   type PopupContainer,
 } from "./popup.js"
 
 const parts = createParts(selectPrimitive, {
-  label: "div",
-  input: "input",
-  status: "div",
   item: "div",
-  "item-indicator": "span",
   group: "div",
   "group-label": "div",
   separator: "div",
-  clear: "button",
-  arrow: "div",
+  "scroll-up-arrow": "div",
+  "scroll-down-arrow": "div",
 })
+sharesProps(selectPrimitive, "item")
 
 const ContainerContext = createContext<PopupContainer>(undefined)
 
@@ -117,19 +128,20 @@ const Select = descriptorChildren(function Select<
     })
   )
   useControllerEntry(options.controller, select)
-  learnLabels(select.api.internal, children, itemDecorations)
+  learnLabels(select.api.internal, children)
   // A data select renders its list, unless the app placed a SelectContent:
   // in the markup, or inside a component of its own.
   const found = hasChild(children, SelectContent)
-  const [placed, place] = usePlacedContent(!!options.items && !found)
-  const own = placed || found
+  const [place, own] = usePlacedContent(!!options.items && !found)
   return (
     <HandleScope handle={select}>
       <ContainerContext value={container}>
         <Placed value={place}>{children}</Placed>
-        <Placed value={null}>
-          {options.items && !own ? <SelectContent /> : null}
-        </Placed>
+        {options.items && !found ? (
+          <NotPlaced own={own}>
+            <SelectContent />
+          </NotPlaced>
+        ) : null}
         <FormInputs handle={select} />
       </ContainerContext>
     </HandleScope>
@@ -139,7 +151,9 @@ const Select = descriptorChildren(function Select<
 /**
  * A visible label for the select. Pressing it focuses the trigger, like a native select's label.
  */
-const SelectLabel = parts.Label
+function SelectLabel(props: PartProps<"div">): OctaneNode {
+  return usePart(selectPrimitive, "label", {}, props)
+}
 
 type TriggerProps = Omit<PartProps<"button", SelectTriggerState>, Clashing> &
   SelectTriggerProps
@@ -284,6 +298,8 @@ function SelectContent({
   arrowPadding,
   anchor,
   alignItemWithTrigger,
+  initialFocus,
+  finalFocus,
   keepMounted,
   container,
   render,
@@ -303,6 +319,8 @@ function SelectContent({
     arrowPadding,
     anchor,
     alignItemWithTrigger,
+    initialFocus,
+    finalFocus,
     keepMounted,
   })
   // Reading the part's state subscribes, so items that arrive after the
@@ -313,10 +331,11 @@ function SelectContent({
     const { items } = state
     return items && select.state.items && <SelectItems items={items} />
   }
+  const viewport = useSheetViewport(select, render)
   const element = usePart(select, "content", content, {
     ...props,
     children: body,
-    render: sheetViewport(select, render),
+    render: viewport,
   })
   return element && renderPopup(element, target)
 }
@@ -331,13 +350,21 @@ function SelectList({
   children = listItems,
   ...props
 }: PartProps<"div", SelectContentState, OctaneNode>): OctaneNode {
-  return usePart(selectPrimitive, "list", {}, { ...props, children })
+  const select = useSelect()
+  select.instance.use(core.selectSearch)
+  return usePart(select, "list", {}, { ...props, children })
 }
 
 /**
  * A search field inside `SelectContent` that filters the list while focus stays in it. Put the items in a `SelectList`. Name it with `aria-label`.
  */
-const SelectInput = parts.Input
+function SelectInput(
+  props: PartProps<"input", SelectInputState, OctaneNode>
+): OctaneNode {
+  const select = useSelect()
+  select.instance.use(core.selectSearch)
+  return usePart(select, "input", {}, props, "input")
+}
 
 /**
  * Shown while no item matches the search. Its message is announced when it appears.
@@ -346,19 +373,27 @@ function SelectEmpty({
   children,
   ...props
 }: PartProps<"div", SelectEmptyState, OctaneNode>): OctaneNode {
+  const select = useSelect()
+  select.instance.use(core.selectEmpty)
   const content = (state: SelectEmptyState) =>
     isContentFunction(children)
       ? children(state)
       : state.empty
         ? children
         : null
-  return usePart(selectPrimitive, "empty", {}, { ...props, children: content })
+  return usePart(select, "empty", {}, { ...props, children: content })
 }
 
 /**
  * A polite live region for loading and result counts. Its content is yours, usually a function of its state.
  */
-const SelectStatus = parts.Status
+function SelectStatus(
+  props: PartProps<"div", SelectStatusState, OctaneNode>
+): OctaneNode {
+  const select = useSelect()
+  select.instance.use(core.selectStatus)
+  return usePart(select, "status", {}, props)
+}
 
 /**
  * An option. Pressing it selects it, or toggles it with `multiple`.
@@ -372,6 +407,8 @@ function SelectItemText({
   children,
   ...props
 }: PartProps<"span", SelectItemTextState, OctaneNode>): OctaneNode {
+  const select = useSelect()
+  select.instance.use(core.selectItemText)
   const item = useAround(selectPrimitive, "item")
   if (!item)
     throw new Error("<SelectItemText> must be used inside <SelectItem>.")
@@ -382,7 +419,7 @@ function SelectItemText({
     ? children
     : (state: SelectItemTextState) => markSegments(state.segments)
   return usePart(
-    selectPrimitive,
+    select,
     "item-text",
     part,
     { ...props, children: content },
@@ -409,7 +446,34 @@ function SelectSelectAll({
 /**
  * The check inside a selected item. Rendered while it's selected, or always with `keepMounted`.
  */
-const SelectItemIndicator = parts.ItemIndicator
+const SelectItemIndicator = /* @__PURE__ */ notLabel(
+  function SelectItemIndicator({
+    keepMounted,
+    ...props
+  }: PartProps<"span", SelectItemIndicatorState, OctaneNode> &
+    SelectItemIndicatorProps): OctaneNode {
+    const select = useSelect()
+    select.instance.use(core.selectItemIndicator)
+    const item = useAround(selectPrimitive, "item")
+    if (!item)
+      throw new Error(
+        "<SelectItemIndicator> must be used inside <SelectItem>."
+      )
+    const id = useId()
+    const value = item.value
+    return usePart(
+      select,
+      "item-indicator",
+      defined({
+        id,
+        item: typeof value === "string" ? value : undefined,
+        keepMounted,
+      }),
+      props,
+      "span"
+    )
+  }
+)
 
 /**
  * An icon inside an item. `SelectValueIcon` shows the selected item's in the trigger. Screen
@@ -431,9 +495,6 @@ const SelectItemIcon = /* @__PURE__ */ notLabel(function SelectItemIcon({
   })
   return usePart(select, "item-icon", part, { ...props, render }, "span")
 })
-
-// Parts inside an item that aren't its label.
-const itemDecorations = new Set<unknown>([SelectItemIndicator])
 
 type ValueIconProps = Omit<PartProps<"span">, "children">
 
@@ -471,12 +532,36 @@ const SelectSeparator = parts.Separator
 /**
  * A button that selects nothing. Shown while something is selected, or always with `keepMounted`.
  */
-const SelectClear = parts.Clear
+function SelectClear({
+  keepMounted,
+  ...props
+}: PartProps<"button", SelectClearState, OctaneNode> &
+  SelectClearProps): OctaneNode {
+  const select = useSelect()
+  select.instance.use(core.selectClear)
+  return usePart(select, "clear", defined({ keepMounted }), props, "button")
+}
 
 /**
  * An arrow on the popup's edge that points at the trigger.
  */
-const SelectArrow = parts.Arrow
+function SelectArrow(
+  props: PartProps<"div", SelectArrowState, OctaneNode>
+): OctaneNode {
+  const select = useSelect()
+  select.instance.use(core.selectArrow)
+  return usePart(select, "arrow", {}, props)
+}
+
+/**
+ * Scrolls the list up while the pointer rests on it. Hidden while the list is at its top.
+ */
+const SelectScrollUpArrow = parts.ScrollUpArrow
+
+/**
+ * Scrolls the list down while the pointer rests on it. Hidden while the list is at its bottom.
+ */
+const SelectScrollDownArrow = parts.ScrollDownArrow
 
 /**
  * Renders data items. Used by data selects, and available for custom layouts.
@@ -514,6 +599,8 @@ export type {
   SelectController,
   SelectDismissReason,
   SelectEmptyState,
+  SelectFinalFocus,
+  SelectInitialFocus,
   SelectInputState,
   SelectItemIconProps,
   SelectItemIconState,
@@ -527,6 +614,7 @@ export type {
   SelectPrimitive,
   SelectQueryChangeReason,
   SelectSelectAllState,
+  SelectSharedOptions,
   SelectStatusState,
   SelectTriggerProps,
   SelectTriggerState,
@@ -553,6 +641,8 @@ export {
   SelectLabel,
   SelectList,
   type SelectProps,
+  SelectScrollDownArrow,
+  SelectScrollUpArrow,
   SelectSelectAll,
   SelectSeparator,
   SelectStatus,

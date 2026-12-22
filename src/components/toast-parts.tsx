@@ -1,7 +1,8 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's toast-parts (Apache-2.0, 0.1.0-beta.13). A
+// Ported from @ui-sdk/react's toast-parts (Apache-2.0, 0.1.0-beta.26). A
 // toast's content is an `OctaneNode`, which is `unknown`, so the toaster's
 // content type is the one core reads by default.
+import * as core from "@ui-sdk/core/renderer"
 import type { ToastRegionInternalOptions } from "@ui-sdk/core/renderer"
 import {
   createToaster as createCoreToaster,
@@ -12,6 +13,7 @@ import {
   type ToastButtonState,
   type ToastCloseProps,
   type ToastItem,
+  type ToastProgressState,
   type ToastRegionOptions,
   type ToastRegionState,
   type ToastState,
@@ -24,7 +26,7 @@ import {
   useId,
   type OctaneNode,
 } from "octane"
-import { slotIn } from "../internal.js"
+import { useGivenSlotIn } from "../internal.js"
 import {
   usePart,
   usePrimitive,
@@ -81,6 +83,8 @@ function Region({
   maxVisible,
   expanded,
   shortcut,
+  pauseOnHover,
+  pauseOnWindowBlur,
   pendingAnnouncement,
   debug,
   placed,
@@ -96,12 +100,15 @@ function Region({
     maxVisible,
     expanded,
     shortcut,
+    pauseOnHover,
+    pauseOnWindowBlur,
     pendingAnnouncement,
     debug,
     placed,
     label,
   })
   const region = usePrimitive(toastRegion, options)
+  const slot = useGivenSlotIn(region)
   // Each toast with its parts, which read it from context.
   const list = (state: ToastRegionState) => {
     // Built now, as the app's `children` is called now: JSX reads its
@@ -115,7 +122,7 @@ function Region({
         </ToastContext>
       )
     })
-    return <ol {...slotIn(region, "list")}>{toasts}</ol>
+    return <ol {...slot("list")}>{toasts}</ol>
   }
   const element = usePart(
     region,
@@ -196,6 +203,17 @@ function TextPart({
   return usePart(region, text, { id: toast.id }, props)
 }
 
+/**
+ * A bar that runs out with the toast's timer. Style its animation with
+ * `--toast-duration`: it starts over when the timer does, and it isn't
+ * rendered for a toast that stays until it's dismissed.
+ */
+function ToastProgress(props: PartProps<"div", ToastProgressState>): OctaneNode {
+  const { region, toast } = useToast("ToastProgress")
+  region.instance.use(core.toastProgress)
+  return usePart(region, "progress", { id: toast.id }, props)
+}
+
 type ActionPartProps = Omit<PartProps<"button", ToastButtonState>, "onAction"> &
   ToastActionProps
 
@@ -268,6 +286,7 @@ export {
   ToastAction,
   ToastClose,
   ToastDescription,
+  ToastProgress,
   ToastRegion,
   type ToastRegionProps,
   ToastTitle,

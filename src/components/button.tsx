@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's button (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's button (Apache-2.0, 0.1.0-beta.26).
 import {
   button as buttonPrimitive,
   type ButtonActionDetails,
@@ -71,7 +71,7 @@ function Button({
   )
 }
 
-export { Button }
+export { Button, type ButtonProps }
 export type {
   ButtonActionDetails,
   ButtonApi,

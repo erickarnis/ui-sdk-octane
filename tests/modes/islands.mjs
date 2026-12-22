@@ -14,7 +14,7 @@ await withSite("islands", async ({ check, open }) => {
         return {
           made: made.length,
           repeated: made.filter((id, index) => made.indexOf(id) !== index),
-          live: window.modes.agent.snapshot().filter((c) => !c.offPage).length,
+          live: window.modes.agent.snapshot().filter((c) => !c.offPage && c.component !== "closed").length,
           recoverable: window.modes.recoverable,
           roots: [...document.querySelectorAll("[data-root]")].map((root) =>
             [
@@ -37,7 +37,7 @@ await withSite("islands", async ({ check, open }) => {
     check(`${render}: both roots render the same state`, start.roots[0] === start.roots[1] && start.roots[0] === "ftf 4 ftf Panel B -1-1-10-1", start.roots.join(" | "))
     check(`${render}: made ids differ between roots`, start.made >= 8 && start.repeated.length === 0, start.repeated.join(", "))
     check(`${render}: every reference resolves inside its own root`, start.dangling.length === 0, start.dangling.join(", "))
-    check(`${render}: each root keeps its own instances`, start.live === 12 && start.recoverable.length === 0, `${start.live} kept`)
+    check(`${render}: each root keeps its own instances`, start.live === 10 && start.recoverable.length === 0, `${start.live} kept`)
 
     // Use the second root only.
     const second = page.locator("[data-root]").nth(1)
@@ -54,7 +54,7 @@ await withSite("islands", async ({ check, open }) => {
     await page.evaluate(() => window.modes.roots[0].unmount())
     await page.waitForTimeout(1300)
     const left = await read()
-    check(`${render}: an unmounted root's instances are released`, left.live === 6, `${left.live} kept`)
+    check(`${render}: an unmounted root's instances are released`, left.live === 5, `${left.live} kept`)
     await second.locator("[role=tab]").nth(2).click()
     await page.keyboard.press("ArrowLeft")
     await second.locator("[data-slot=mute-button]").nth(0).click()

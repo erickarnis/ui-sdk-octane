@@ -9,7 +9,7 @@ await withSite("Activity", async ({ check, open }) => {
   const read = () =>
     page.evaluate(() => ({
       log: { ...window.modes.probeLog },
-      live: window.modes.agent.snapshot().filter((c) => !c.offPage).length,
+      live: window.modes.agent.snapshot().filter((c) => !c.offPage && c.component !== "closed").length,
       free: document.querySelector("#free")?.getAttribute("aria-pressed"),
       held: document.querySelector("#held")?.getAttribute("aria-pressed"),
       late: document.querySelector("#late")?.getAttribute("aria-pressed"),

@@ -1,6 +1,6 @@
 {
   "name": "ui-sdk-octane",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "An unofficial Octane adapter for UI SDK (@ui-sdk/core): render a primitive's parts as Octane components.",
   "keywords": [
     "octane",
@@ -243,6 +243,10 @@
       "types": "./dist/src/components/slider.d.ts",
       "default": "./src/components/slider.tsx"
     },
+    "./stepper": {
+      "types": "./dist/src/components/stepper.d.ts",
+      "default": "./src/components/stepper.tsx"
+    },
     "./switch": {
       "types": "./dist/src/components/switch.d.ts",
       "default": "./src/components/switch.tsx"
@@ -346,8 +350,8 @@
     "bench": "node bench/run.mjs"
   },
   "peerDependencies": {
-    "@ui-sdk/core": "0.1.0-beta.17",
-    "octane": ">=0.25.0 <0.26.0",
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "octane": ">=0.43.0 <0.44.0",
     "vite": "^8.0.16"
   },
   "peerDependenciesMeta": {
@@ -359,16 +363,16 @@
     "@arethetypeswrong/cli": "0.18.5",
     "@axe-core/playwright": "^4.14.0",
     "@guidepup/virtual-screen-reader": "^0.33.0",
-    "@octanejs/base-ui": "0.1.79",
+    "@octanejs/base-ui": "0.3.8",
     "@playwright/test": "1.63.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tsrx/oxc": "0.24.0",
     "@types/node": "22.20.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@ui-sdk/core": "0.1.0-beta.17",
-    "@ui-sdk/react": "0.1.0-beta.17",
-    "octane": "0.25.0",
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/react": "0.1.0-beta.26",
+    "octane": "0.43.0",
     "playwright": "1.63.0",
     "publint": "0.3.25",
     "react": "^19.3.1",

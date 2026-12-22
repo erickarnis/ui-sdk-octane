@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's autocomplete (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's autocomplete (Apache-2.0, 0.1.0-beta.26).
 // `Autocomplete` reads its children for an `AutocompleteContent`, so it is
 // marked `descriptorChildren`: Octane then hands it the children written in a
 // template as elements, not as a compiled block. The rest take theirs as a
@@ -31,6 +31,7 @@ import {
 } from "../primitive.js"
 import {
   hasChild,
+  NotPlaced,
   Placed,
   usePlaceContent,
   usePlacedContent,
@@ -42,12 +43,12 @@ import { contentOf, defined, isContentFunction } from "./octane.js"
 import {
   inSheetHeader,
   renderPopup,
-  sheetHeader,
   SheetHeaderContext,
-  sheetViewport,
   useControllerEntry,
   useOwnContainer,
   usePopupContainer,
+  useSheetHeader,
+  useSheetViewport,
   type PopupContainer,
 } from "./popup.js"
 
@@ -100,16 +101,17 @@ const Autocomplete = descriptorChildren(function Autocomplete({
     // A data autocomplete renders its list, unless the app placed an
     // AutocompleteContent: in the markup, or inside a component of its own.
     const found = hasChild(children, AutocompleteContent)
-    const [placed, place] = usePlacedContent(!!options.items && !found)
-    const own = placed || found
+    const [place, own] = usePlacedContent(!!options.items && !found)
     return (
       <HandleScope handle={autocomplete}>
         <ContainerContext value={container}>
           <SheetHeaderContext value={header}>
             <Placed value={place}>{children}</Placed>
-            <Placed value={null}>
-              {options.items && !own ? <AutocompleteContent /> : null}
-            </Placed>
+            {options.items && !found ? (
+              <NotPlaced own={own}>
+                <AutocompleteContent />
+              </NotPlaced>
+            ) : null}
           </SheetHeaderContext>
         </ContainerContext>
       </HandleScope>
@@ -182,19 +184,20 @@ function AutocompleteContent({
     anchor,
     keepMounted,
   })
-  const [, setHeader] = useContext(SheetHeaderContext)
+  const header = useSheetHeader(autocomplete)
+  const viewport = useSheetViewport(autocomplete, render)
   // Reading the part's state subscribes, so items that arrive after the
   // autocomplete rendered still render the list. `autocomplete.state` doesn't subscribe.
   const body = (state: AutocompleteContentState) => {
     // Read now: JSX reads a property only when Octane renders the element.
-    const header = sheetHeader(autocomplete, setHeader)
+    const headerElement = header()
     const list =
       children !== undefined
         ? contentOf(children, state)
         : state.items && autocomplete.state.items && <AutocompleteList />
     return (
       <>
-        {header}
+        {headerElement}
         {list}
       </>
     )
@@ -202,7 +205,7 @@ function AutocompleteContent({
   const element = usePart(autocomplete, "content", content, {
     ...props,
     children: body,
-    render: sheetViewport(autocomplete, render),
+    render: viewport,
   })
   return element && renderPopup(element, target)
 }

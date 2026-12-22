@@ -68,12 +68,14 @@ function useJoinField(
       const label = props["aria-labelledby"]
       const id = (own ?? props).id
       const describedBy = props["aria-describedby"]
+      const ariaLabel = props["aria-label"]
       const merged = internal.slotIn(
         field,
         "control",
         {
           ...(typeof id === "string" && { id }),
           ...(typeof describedBy === "string" && { describedBy }),
+          ...(typeof ariaLabel === "string" && { label: ariaLabel }),
         },
         {
           ...props,
@@ -94,6 +96,21 @@ function useJoinField(
 }
 
 type FieldControl = ReturnType<typeof useJoinField>
+
+// The field yielding to the author's `aria-label` in `own`, not the one the
+// control renders, like a read-only rating's score.
+function withLabel(
+  field: NonNullable<ReturnType<typeof useFieldControl>>,
+  own: { "aria-label"?: string | undefined }
+) {
+  return {
+    ...field,
+    props: (props: Props) => ({
+      ...field.props({ ...props, "aria-label": own["aria-label"] }),
+      "aria-label": props["aria-label"],
+    }),
+  }
+}
 
 // A `render` element's own description would win the merge over the field's,
 // so it moves into the props, where the field puts it ahead of its own.
@@ -160,4 +177,5 @@ export {
   useFieldControl,
   useFieldControlId,
   useJoinField,
+  withLabel,
 }

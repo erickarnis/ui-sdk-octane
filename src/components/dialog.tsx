@@ -1,15 +1,19 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's dialog (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's dialog (Apache-2.0, 0.1.0-beta.26).
 import {
   dialog as dialogPrimitive,
   type DialogOptions,
   type DialogTriggerProps,
 } from "@ui-sdk/core/dialog"
 import type { OctaneNode } from "octane"
-import { dialogParts, type TriggerPartProps } from "./dialog-parts.js"
-import { sheetViewport } from "./popup.js"
+import {
+  dialogParts,
+  dialogShortcut,
+  type TriggerPartProps,
+} from "./dialog-parts.js"
+import { useSheetViewport } from "./popup.js"
 
-const parts = dialogParts(dialogPrimitive, "Dialog", sheetViewport)
+const parts = dialogParts(dialogPrimitive, "Dialog", useSheetViewport)
 
 /**
  * The props of `Dialog`.
@@ -37,6 +41,12 @@ function DialogTrigger(
 const DialogBackdrop = parts.Backdrop
 
 /**
+ * A full-screen element around the content, which goes into the top layer in its stead. It's optional: give it
+ * `overflow-y: auto` to scroll a dialog taller than the screen with its backdrop. A press on it is an outside press.
+ */
+const DialogViewport = parts.Viewport
+
+/**
  * The dialog itself, named by its title and described by its description.
  */
 const DialogContent = parts.Content
@@ -60,7 +70,7 @@ const DialogClose = parts.Close
 /**
  * Shows a trigger's shortcut, like `⌘K`, inside the trigger. Hidden from screen readers, which hear `aria-keyshortcuts`.
  */
-const DialogShortcut = parts.Shortcut
+const DialogShortcut = /* @__PURE__ */ dialogShortcut(dialogPrimitive, "Dialog")
 
 export { createDialogController } from "@ui-sdk/core/dialog"
 export type {
@@ -103,6 +113,8 @@ export type {
   DialogShortcutState,
   DialogTriggerProps,
   DialogTriggerState,
+  DialogViewportProps,
+  DialogViewportState,
 } from "@ui-sdk/core/dialog"
 
 export {
@@ -115,4 +127,5 @@ export {
   DialogShortcut,
   DialogTitle,
   DialogTrigger,
+  DialogViewport,
 }

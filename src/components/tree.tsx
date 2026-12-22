@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's tree (Apache-2.0, 0.1.0-beta.13). `TreeItem`
+// Ported from @ui-sdk/react's tree (Apache-2.0, 0.1.0-beta.26). `TreeItem`
 // reads its children for a group, so it is marked `descriptorChildren`: Octane
 // then hands it the children written in a template as elements, not as a
 // compiled block.
@@ -17,6 +17,9 @@ import {
   createElement,
   descriptorChildren,
   useContext,
+  useLayoutEffect,
+  useState,
+  type ComponentProps,
   type OctaneNode,
 } from "octane"
 import { readIn, useHandle } from "../internal.js"
@@ -38,6 +41,10 @@ const parts = createParts(treePrimitive, {
 
 // The item the items in a group belong to.
 const ItemContext = createContext<string | null>(null)
+
+// A group the item can't see among its children, like one inside a component
+// of your own, says it's there. The server renders it as a leaf until then.
+const GroupContext = createContext<((present: boolean) => void) | null>(null)
 
 // Element props that mean something else on a tree part.
 type Clashing =
@@ -144,7 +151,7 @@ type TreeItemComponentProps = Omit<
 /**
  * An item. Put its text in a `TreeItemLabel` and its children in a
  * `TreeGroup`, which makes it a branch. Set `branch` for one whose children
- * load later, or whose group is inside a component of your own.
+ * load later.
  */
 const TreeItem = descriptorChildren(function TreeItem({
     value,
@@ -155,21 +162,23 @@ const TreeItem = descriptorChildren(function TreeItem({
     ...props
   }: TreeItemComponentProps): OctaneNode {
     const parent = useContext(ItemContext)
+    const [grouped, setGrouped] = useState(false)
+    // A branch is one with a group among its children.
+    const found = !isContentFunction(children) && hasChild(children, TreeGroup)
     const item = defined({
       value,
       parent,
-      // A branch is one with a group among its children.
-      branch:
-        branch ??
-        (isContentFunction(children)
-          ? undefined
-          : hasChild(children, TreeGroup) || undefined),
+      branch: branch ?? (found || grouped || undefined),
       disabled,
       label,
     })
     // A hook, so called here: Octane builds JSX children when it renders them.
     const element = usePart(treePrimitive, "item", item, { ...props, children })
-    return <ItemContext value={value}>{element}</ItemContext>
+    return (
+      <ItemContext value={value}>
+        <GroupContext value={found ? null : setGrouped}>{element}</GroupContext>
+      </ItemContext>
+    )
   })
 
 /**
@@ -190,7 +199,15 @@ const TreeItemCheckbox = parts.Checkbox
 /**
  * A branch's children. Rendered while the branch is expanded or animating closed.
  */
-const TreeGroup = parts.Group
+function TreeGroup(props: ComponentProps<typeof parts.Group>): OctaneNode {
+  const setGrouped = useContext(GroupContext)
+  useLayoutEffect(() => {
+    if (!setGrouped) return
+    setGrouped(true)
+    return () => setGrouped(false)
+  }, [setGrouped])
+  return <parts.Group {...props} />
+}
 
 /**
  * Renders data items. Used by data trees, and available for custom layouts.

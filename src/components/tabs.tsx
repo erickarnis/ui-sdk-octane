@@ -1,14 +1,23 @@
-// Ported from @ui-sdk/react's tabs (Apache-2.0, 0.1.0-beta.13): the same parts
+/** @jsxImportSource octane */
+// Ported from @ui-sdk/react's tabs (Apache-2.0, 0.1.0-beta.26): the same parts
 // under the same names, made by this adapter's createParts.
-import { tabs } from "@ui-sdk/core/tabs"
-import { createParts } from "../primitive.js"
+import * as core from "@ui-sdk/core/renderer"
+import {
+  tabs,
+  type TabsIndicatorProps,
+  type TabsIndicatorState,
+  type TabsTabIconProps,
+  type TabsTabIconState,
+} from "@ui-sdk/core/tabs"
+import { useId, type OctaneNode } from "octane"
+import { useHandle } from "../internal.js"
+import { createParts, usePart, type PartProps } from "../primitive.js"
+import { defined } from "./octane.js"
 
 const parts = createParts(tabs, {
   root: "div",
   list: "div",
   tab: "button",
-  "tab-icon": "span",
-  indicator: "span",
   panel: "div",
 })
 
@@ -31,12 +40,27 @@ const TabsTab = parts.Tab
  * An icon inside a tab. A tab with only an icon needs an `aria-label`. Screen readers skip it, and
  * `mirror` flips it in right-to-left text.
  */
-const TabsTabIcon = parts.TabIcon
+function TabsTabIcon({
+  mirror,
+  ...rest
+}: PartProps<"span", TabsTabIconState> & TabsTabIconProps): OctaneNode {
+  const owner = useHandle(tabs)
+  owner.instance.use(core.tabsItemIcons)
+  const id = useId()
+  return usePart(owner, "tab-icon", defined({ id, mirror }), rest, "span")
+}
 
 /**
  * Marks the selected tab. Its box comes from the `--active-tab-*` variables, measured from the tab list.
  */
-const TabsIndicator = parts.Indicator
+function TabsIndicator({
+  followHover,
+  ...rest
+}: PartProps<"span", TabsIndicatorState> & TabsIndicatorProps): OctaneNode {
+  const owner = useHandle(tabs)
+  owner.instance.use(core.tabsIndicator)
+  return usePart(owner, "indicator", defined({ followHover }), rest, "span")
+}
 
 /**
  * The content of the tab with the same `value`, shown while that tab is selected.
@@ -49,6 +73,7 @@ export type {
   TabsChangeOptions,
   TabsController,
   TabsDirection,
+  TabsIndicatorProps,
   TabsIndicatorState,
   TabsListState,
   TabsOptions,

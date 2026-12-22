@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's command (Apache-2.0, 0.1.0-beta.13). `Command`
+// Ported from @ui-sdk/react's command (Apache-2.0, 0.1.0-beta.26). `Command`
 // reads its children for a `CommandList`, so it is marked
 // `descriptorChildren`: Octane then hands it the children written in a
 // template as elements, not as a compiled block. The rest take theirs as a
@@ -34,6 +34,7 @@ import {
 } from "../primitive.js"
 import {
   hasChild,
+  NotPlaced,
   Placed,
   usePlaceContent,
   usePlacedContent,
@@ -128,8 +129,7 @@ const Command = descriptorChildren(
     // the markup, or inside a component of its own.
     const stateful = isContentFunction(children)
     const found = !stateful && hasChild(children, CommandList)
-    const [placed, place] = usePlacedContent(!stateful && !!items && !found)
-    const own = placed || found
+    const [place, own] = usePlacedContent(!stateful && !!items && !found)
     const content = (state: CommandState) => {
       if (isContentFunction(children)) {
         // Read now: JSX reads a property only when Octane renders the element.
@@ -139,7 +139,11 @@ const Command = descriptorChildren(
       return (
         <>
           <Placed value={place}>{children}</Placed>
-          <Placed value={null}>{items && !own ? <CommandList /> : null}</Placed>
+          {items && !found ? (
+            <NotPlaced own={own}>
+              <CommandList />
+            </NotPlaced>
+          ) : null}
         </>
       )
     }

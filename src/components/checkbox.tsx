@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's checkbox (Apache-2.0, 0.1.0-beta.13). The
+// Ported from @ui-sdk/react's checkbox (Apache-2.0, 0.1.0-beta.26). The
 // group's type parameter is left out, as in this adapter's parts.
 import {
   checkbox,
@@ -20,8 +20,10 @@ import {
 } from "../primitive.js"
 import {
   controlRender,
-  useFieldControl,
+  FieldContext,
+  useJoinField,
   type ButtonControlProps,
+  type FieldContextValue,
 } from "./field-context.js"
 import { defined } from "./octane.js"
 
@@ -31,6 +33,9 @@ const parts = createParts(checkbox, { root: "button", indicator: "span" })
 const CheckboxGroupContext = createContext<PrimitiveHandle<
   typeof checkboxGroup
 > | null>(null)
+
+// The field the group joined, so a checkbox joins only a field of its own.
+const GroupFieldContext = createContext<FieldContextValue | null>(null)
 
 // The hidden native inputs that take part in the form.
 function CheckboxInput() {
@@ -52,15 +57,18 @@ function Checkbox({
 }: Omit<CheckboxOptions, "group"> &
   ButtonControlProps<CheckboxState>): OctaneNode {
   const group = useContext(CheckboxGroupContext)
-  // Inside a group, the group is the field's control.
-  const field = useFieldControl()
-  const fieldControl = group ? null : field
+  // A checkbox in a field of its own is that field's control. In the group's field, the group is.
+  const nearest = useContext(FieldContext)
+  const groupField = useContext(GroupFieldContext)
+  const fieldControl = useJoinField(
+    group && nearest === groupField ? null : nearest
+  )
   return (
     <parts.Root
       {...defined({
         ...props,
         disabled: disabled || fieldControl?.disabled,
-        name: name ?? fieldControl?.name,
+        name: name ?? (group ? undefined : fieldControl?.name),
         group: group ? reading(group, () => group.api) : undefined,
         render: controlRender(fieldControl, "button", render, <CheckboxInput />),
       })}
@@ -96,7 +104,8 @@ function CheckboxGroup({
     PartProps<"div", CheckboxGroupState>,
     "defaultValue" | "onChange" | "onSelect"
   >): OctaneNode {
-  const field = useFieldControl()
+  const groupField = useContext(FieldContext)
+  const field = useJoinField(groupField)
   const group = usePrimitive(
     checkboxGroup,
     defined({
@@ -123,7 +132,11 @@ function CheckboxGroup({
     }),
     "div"
   )
-  return <CheckboxGroupContext value={group}>{root}</CheckboxGroupContext>
+  return (
+    <CheckboxGroupContext value={group}>
+      <GroupFieldContext value={groupField}>{root}</GroupFieldContext>
+    </CheckboxGroupContext>
+  )
 }
 
 export {

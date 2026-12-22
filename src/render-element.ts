@@ -2,6 +2,7 @@
 // Ported from @ui-sdk/react's render-element (Apache-2.0) for Octane: handlers
 // receive the browser's own events, a ref may be a list of refs, and children
 // written in a template arrive as a compiled block rather than a function.
+import * as core from "@ui-sdk/core/renderer"
 import {
   cloneElement,
   createElement,
@@ -25,7 +26,7 @@ type PropValue = unknown
 // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- element props are open by nature: the adapter moves them between the app, core and Octane without reading most of them
 type Props = Record<string, PropValue>
 
-type Handler = (event: Event) => void
+type Handler = (event: Event) => unknown
 // What a class name, style or children function makes of a part's state.
 type StateFunction = (state: object) => ClassValue | CSSProperties | OctaneNode
 
@@ -137,26 +138,27 @@ function mergeRefs(a: PropValue, b: PropValue) {
   return merged
 }
 
-// Runs a handler and says whether it called preventDefault(). The browser
-// records that call only on an event it can cancel, and `input`, `focusin`
-// and `focusout` are not, so for those the call is watched for the length of
-// the handler. React's own events record it on every event.
-function prevents(handler: Handler, event: Event) {
+// Runs a handler and returns both what it returned and whether it called
+// preventDefault(). The browser records that call only on an event it can
+// cancel, and `input`, `focusin` and `focusout` are not, so for those the
+// call is watched for the length of the handler. React's own events record it
+// on every event.
+function callHandler(handler: Handler, event: Event) {
   if (event.cancelable) {
-    handler(event)
-    return event.defaultPrevented
+    const returned = handler(event)
+    return [event.defaultPrevented, returned] as const
   }
   let called = false
   event.preventDefault = () => {
     called = true
   }
   try {
-    handler(event)
+    const returned = handler(event)
+    return [called, returned] as const
   } finally {
     // Back to the browser's own method, which the event inherits.
     Reflect.deleteProperty(event, "preventDefault")
   }
-  return called
 }
 
 // Octane takes an attribute in the DOM's spelling or in React's, and the app
@@ -209,7 +211,9 @@ function mergeProp(result: Props, name: string, value: PropValue) {
     result[key] = mergeRefs(earlier, value)
   } else if (/^on[A-Z]/.test(key) && isHandler(earlier) && isHandler(value)) {
     result[key] = (event: Event) => {
-      if (!prevents(value, event)) earlier(event)
+      const [prevented, returned] = callHandler(value, event)
+      if (!prevented) earlier(event)
+      return returned
     }
   } else {
     result[key] = value
@@ -307,6 +311,15 @@ function renderOwn(
     resolved.style = styleObject(resolved.style)
   if (typeof render === "function") return render(resolved, state)
   if (isValidElement(render)) {
+    // A button-like part writes `type="button"` until its element binds, as on
+    // the server, but the element's tag already says whether it takes one.
+    if (
+      core.isButtonType(resolved.type) &&
+      typeof render.type === "string" &&
+      !core.takesButtonType(render.type)
+    ) {
+      resolved.type = undefined
+    }
     // The element's own props merge in: its handlers run before the part's.
     const own: unknown = render.props
     return cloneElement(render, mergeProps(resolved, isProps(own) ? own : {}))
@@ -317,6 +330,7 @@ function renderOwn(
 export {
   isKey,
   isProps,
+  isStateFunction,
   mergeProp,
   mergeProps,
   mergeRefs,

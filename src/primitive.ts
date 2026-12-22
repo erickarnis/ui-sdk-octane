@@ -1,7 +1,7 @@
 /** @jsxImportSource octane */
 // The Octane adapter for UI SDK (@ui-sdk/core): renders a primitive's parts as
 // Octane components, as @ui-sdk/react does for React. Ported from that
-// package's use-primitive (Apache-2.0, 0.1.0-beta.13), which this file follows
+// package's use-primitive (Apache-2.0, 0.1.0-beta.26), which this file follows
 // in the same order so the two read side by side. It leaves out what only
 // that package's own components use (options that read another instance, and
 // the helpers for their markup). What differs is Octane's:
@@ -28,6 +28,7 @@ import type {
   Attrs,
   OptionsOf,
   Part,
+  PartAttributes,
   Primitive,
   PrimitiveInstance,
   PropSpec,
@@ -48,6 +49,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useReducer,
@@ -62,9 +64,12 @@ import {
   type OctaneNode,
   type PortalDescriptor,
 } from "octane"
+import { getGiving, keepOwn } from "./giving.js"
+import { PartAttributesProvider } from "./part-attributes.js"
 import {
   isKey,
   isProps,
+  isStateFunction,
   mergeProp,
   mergeProps,
   mergeRefs,
@@ -164,8 +169,9 @@ type Handle = PrimitiveHandle<Primitive>
 type Preview = {
   options: Props
   outers: Outer[] | undefined
-  base: object
+  base: object | undefined
   state: object | undefined
+  phase: "preview" | "committed"
   pending: Set<object>
 }
 
@@ -173,6 +179,14 @@ type Preview = {
 // and hands the options over. Kept off the handle so its public type shows
 // only what consumers read.
 const previews = new WeakMap<object, Preview>()
+
+type Shown = Omit<Preview, "pending">
+
+// A render's options that change only live state, on that render's handle
+// until they commit. Parts hear live state once it lands, so only
+// `handle.state` shows them, and scopes share the stable handle.
+const showings = new WeakMap<object, Shown>()
+const stables = new WeakMap<object, Handle>()
 
 // The preview whose options are being handed over right now. Its pending
 // parts skip the change that makes, since each commits right after and
@@ -184,15 +198,18 @@ let handing: Preview | undefined
 // what the preview showed, so the handle reads the instance again. The
 // instances the options read, like a toggle's group, commit after it, since
 // children commit first, so the options read them as the render showed them.
-function handOver(handle: Handle, options: Props, outers?: Outer[]) {
-  const preview = previews.get(handle)
-  previews.delete(handle)
-  forgetCopies(handle)
+function handOver(
+  instance: PrimitiveInstance,
+  options: Props,
+  preview: Preview | Shown | undefined,
+  outers?: Outer[]
+) {
+  if (preview) preview.phase = "committed"
   const outer = handing
-  handing = preview
+  handing = preview && "pending" in preview ? preview : undefined
   try {
     within(outers, () => {
-      handle.instance.setOptions(options)
+      instance.setOptions(options)
     })
   } finally {
     handing = outer
@@ -240,19 +257,6 @@ function within<T>(outers: Outer[] | undefined, read: () => T) {
   return run()
 }
 
-// The copies `extendHandle` made of each previewing handle, which stop
-// previewing with it. Upstream marks the shared preview `handed`; here a
-// handle previews for as long as `previews` has it, so its copies leave too.
-const copies = new WeakMap<object, object[]>()
-
-function forgetCopies(handle: object) {
-  for (const copy of copies.get(handle) ?? []) {
-    previews.delete(copy)
-    forgetCopies(copy)
-  }
-  copies.delete(handle)
-}
-
 // A copy of a handle with `extra` keys, like a context that adds the field
 // around it. A plain spread would freeze `state` and lose the preview, and
 // read `api`, which wakes an asleep instance.
@@ -266,10 +270,9 @@ function extendHandle<H extends Outer, E extends object>(handle: H, extra: E) {
     }
   )
   const preview = previews.get(handle)
-  if (preview) {
-    previews.set(made, preview)
-    copies.set(handle, [...(copies.get(handle) ?? []), made])
-  }
+  if (preview) previews.set(made, preview)
+  const shown = showings.get(handle)
+  if (shown) showings.set(made, shown)
   // SAFETY: `made` has every own property of `handle` and of `extra`, copied
   // by descriptor just above, with `state` still a getter of the same type.
   return made as H & E
@@ -316,12 +319,13 @@ function slotIn(
 // still waiting for a commit land on the newest state.
 function stateIn(handle: object, instance: PrimitiveInstance) {
   const current = instance.get()
-  const preview = previews.get(handle)
-  if (!preview) return current
+  const own = previews.get(handle)
+  const preview = own ?? showings.get(handle)
+  if (!preview || preview.phase === "committed") return current
   if (preview.base !== current) {
     preview.base = current
     preview.state = within(preview.outers, () =>
-      instance.preview(preview.options)
+      instance.preview(preview.options, preview === own)
     )
   }
   return preview.state ?? current
@@ -462,6 +466,8 @@ function carried(
   return defaults
 }
 
+const initialOptions = new WeakMap<PrimitiveInstance, object>()
+
 function useHandle(primitive: Primitive, options: Props): Handle {
   // Prefixed so a page using ui-sdk is recognizable from its HTML. Part ids
   // stay unprefixed, since some are keys, like saved resizable layouts.
@@ -474,7 +480,16 @@ function useHandle(primitive: Primitive, options: Props): Handle {
     )
   // Kept once it commits: only then do the agent and `observe` hear it, its
   // controller attach and its work outside itself start.
-  const [instance, setInstance] = useState(() => create())
+  const [instance, setInstance] = useState(() => {
+    const made = create()
+    // Made from these options, it has the state they make, but for what it
+    // derives from them, like a group's value put in order. That renders as
+    // a preview and is handed over like any later options.
+    if (!made.derives || !made.preview({ ...options, id })) {
+      initialOptions.set(made, options)
+    }
+    return made
+  })
   useLayoutEffect(() => {
     core.keep(instance)
   }, [instance])
@@ -484,26 +499,41 @@ function useHandle(primitive: Primitive, options: Props): Handle {
   // the instance takes it when that pass commits.
   // Options that read another instance, like a toggle's group, read it as
   // this render shows it too.
-  const next = { ...options, id }
   const outers = outersOf(options)
-  const base = instance.get()
-  const state = within(outers, () => instance.preview(next))
-  // One object for the instance's life, so context consumers never re-render
-  // because of it. Parts subscribe to what they render through usePart.
-  const stable = useMemo(() => makeHandle(primitive, instance), [instance])
-  const handle = state
-    ? makeHandle(primitive, instance, {
-        options: next,
+  const sameInitial = initialOptions.get(instance) === options && !outers
+  let next: Props | undefined
+  let preview: Preview | undefined
+  let shown: Shown | undefined
+  if (!sameInitial) {
+    const nextOptions = { ...options, id }
+    next = nextOptions
+    const base = instance.get()
+    const state = within(outers, () => instance.preview(nextOptions, true))
+    if (state) {
+      preview = {
+        options: nextOptions,
         outers,
         base,
         state,
+        phase: "preview",
         pending: new Set(),
-      })
-    : stable
+      }
+    } else if (within(outers, () => instance.preview(nextOptions))) {
+      shown = {
+        options: nextOptions,
+        outers,
+        base: undefined,
+        state: undefined,
+        phase: "preview",
+      }
+    }
+  }
 
   // Keeps callbacks fresh and syncs controlled options.
   useLayoutEffect(() => {
-    handOver(handle, next, outers)
+    initialOptions.delete(instance)
+    if (sameInitial && options.controller === undefined) return
+    handOver(instance, next ?? { ...options, id }, preview ?? shown, outers)
   }, null)
 
   const life = useRef<Life>({ at: "rendered" })
@@ -524,7 +554,34 @@ function useHandle(primitive: Primitive, options: Props): Handle {
     core.runBindWrites()
   }, null)
 
-  return handle
+  // One object for the instance's life, so context consumers never re-render
+  // because of it. Parts subscribe to what they render through usePart.
+  const stable = useMemo(() => makeHandle(primitive, instance), [instance])
+
+  // What a provider around the root gives its parts, kept for the root's own
+  // part and a part outside it, like a trigger connected by a controller,
+  // which render again once it changes.
+  const given = useGiven(primitive)
+  if (given) givenAround.set(instance, given)
+  else givenAround.delete(instance)
+  useLayoutEffect(() => {
+    outsiders.get(instance)?.forEach((rerender) => {
+      rerender()
+    })
+  }, [instance, given])
+
+  if (preview) {
+    const previewing = extendHandle(stable, {})
+    previews.set(previewing, preview)
+    return previewing
+  }
+  if (shown) {
+    const showing = extendHandle(stable, {})
+    showings.set(showing, shown)
+    stables.set(showing, stable)
+    return showing
+  }
+  return stable
 }
 
 /**
@@ -547,6 +604,8 @@ function usePrimitive(primitive: Primitive, options: object) {
 }
 
 const heldRefs = new WeakMap<Part, (el: HTMLElement | null) => void>()
+const renderedProps = new WeakMap<Part, Part["props"]>()
+const propsBeforeBind = new WeakMap<Part, Part["props"]>()
 
 // The parts that last took each element. A component whose part changes, like
 // a tab given another `value`, keeps its element, which leaves the first part
@@ -590,6 +649,13 @@ function heldRef(part: Part) {
         ...holding.filter((holder) => !sameSlot(holder, part)),
         part,
       ])
+      // Octane binds an element before the part's layout effect commits its
+      // props, and a part that took over another's key still holds that one's.
+      const props = renderedProps.get(part)
+      if (props !== undefined && props !== part.props) {
+        if (!propsBeforeBind.has(part)) propsBeforeBind.set(part, part.props)
+        core.commit(part, props)
+      }
       element = { at: "attached", el }
       bindTo(el)
       return
@@ -630,7 +696,11 @@ function elementProps(part: Part, attrs: Attrs, user: Props) {
   for (const name in user) mergeProp(props, name, user[name])
   mergeHostProps(
     props,
-    core.yieldToAuthor(attrs, (name) => props[propNames[name] ?? name] != null)
+    core.yieldToAuthor(
+      attrs,
+      (name) => props[propNames[name] ?? name] != null,
+      (name) => props[propNames[name] ?? name]
+    )
   )
   mergeProp(props, "id", user.id)
   mergeProp(props, "ref", heldRef(part))
@@ -644,12 +714,19 @@ function ownAttrs(part: Part, props: Props, user: Props, state: object) {
 }
 
 // Attributes in `skip` may differ.
-function sameAttrs(a: Attrs, b: Attrs, skip: readonly string[] = []) {
-  const keys = Object.keys(a)
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => a[key] === b[key] || skip.includes(key))
-  )
+function sameAttrs(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+  skip?: readonly string[]
+) {
+  let aCount = 0
+  for (const key in a) {
+    aCount++
+    if ((a[key] !== b[key] || !(key in b)) && !skip?.includes(key)) return false
+  }
+  let bCount = 0
+  for (const _ in b) bCount++
+  return aCount === bCount
 }
 
 // Each instance's mounted parts, to check again when a part commits new values.
@@ -658,13 +735,20 @@ const rechecks = new WeakMap<PrimitiveInstance, Set<() => void>>()
 // Whether committing `after` changes a value other parts may read. Callbacks
 // are new on most renders, so a new one doesn't count.
 function changesValues(before: Props, after: Props) {
-  for (const key in { ...before, ...after }) {
+  for (const key in before) {
     if (typeof before[key] === "function" && typeof after[key] === "function")
       continue
     if (!core.sameValue(before[key], after[key])) return true
   }
+  for (const key in after) {
+    if (key in before) continue
+    if (!core.sameValue(undefined, after[key])) return true
+  }
   return false
 }
+
+const emptySnapshot: Props = {}
+const emptyAttrs: Attrs = {}
 
 // A slot's state as this render shows it, by name.
 function slotState(part: Part, props: Props, showing: object) {
@@ -695,7 +779,8 @@ function usePartState(
   name: string,
   props: Props,
   around: Record<string, Props> | undefined,
-  user: Props
+  user: Props,
+  needsState: boolean
 ) {
   const { instance } = handle
   const [, rerender] = useReducer((count: number) => count + 1, 0)
@@ -710,27 +795,30 @@ function usePartState(
         handle,
         around,
         props,
-        snapshot: slotState(part, props, showing),
+        state: showing,
+        snapshot:
+          present && needsState ? slotState(part, props, showing) : emptySnapshot,
         // The keys this render read, filled in as it reads them.
-        read: new Set<string>(),
+        read: needsState ? new Set<string>() : undefined,
         // Only a part in the page takes the app's id, as upstream's
         // `elementProps` does.
-        attrs: present
-          ? ownAttrs(part, props, user, showing)
-          : core.attrs(part, props, showing),
+        attrs: present ? ownAttrs(part, props, user, showing) : emptyAttrs,
         present,
         version: core.renderVersion(instance),
       }
     },
     around
   )
-  const state = new Proxy(rendered.snapshot, {
-    get(target, key) {
-      if (typeof key !== "string") return undefined
-      rendered.read.add(key)
-      return target[key]
-    },
-  })
+  const state =
+    rendered.present && needsState
+      ? new Proxy(rendered.snapshot, {
+          get(target, key) {
+            if (typeof key !== "string") return undefined
+            rendered.read?.add(key)
+            return target[key]
+          },
+        })
+      : emptySnapshot
 
   // What the last committed render showed. The listener compares it with
   // what that render's handle and the parts around it show now, so the part
@@ -750,7 +838,7 @@ function usePartState(
       const outdated = readIn(
         shown.handle,
         (now) => {
-          if (shown.read.size) {
+          if (shown.read?.size) {
             const next = slotState(part, shown.props, now)
             for (const key of shown.read) {
               if (core.sameSlotState(next[key], shown.snapshot[key])) continue
@@ -784,14 +872,25 @@ function usePartState(
   )
 
   useLayoutEffect(() => {
-    const before = committedProps(part)
-    const changed = before !== props && changesValues(before, props)
+    const before = propsBeforeBind.has(part)
+      ? propsBeforeBind.get(part)
+      : part.props
+    propsBeforeBind.delete(part)
+    const beforeProps = isProps(before) ? before : {}
+    const changed = before !== props && changesValues(beforeProps, props)
     core.commit(part, props)
     preview?.pending.delete(last)
     if (part.el && !inPage(instance)) anchors.set(instance, part.el)
     last.current = rendered
     // Changes between the render and now, like another part binding, count too.
-    check(true)
+    if (
+      rendered.state !== instance.get() ||
+      rendered.version !== core.renderVersion(instance) ||
+      rendered.around !== undefined ||
+      preview !== undefined
+    ) {
+      check(true)
+    }
     // Children commit first, and so do parts elsewhere that read this one's
     // committed props, which check again now.
     if (changed)
@@ -800,9 +899,11 @@ function usePartState(
       })
   }, null)
 
-  // A new key is a new part, and a new value the part selects on needs a new subscription.
+  // Octane can yield long enough for core to discard provisional parts.
+  // Subscribe before refs attach so a child binding sees its enclosing parts,
+  // such as a dialog viewport, even when its own ref attaches first.
   const selected = core.selectedKeys(part, props)
-  useLayoutEffect(() => {
+  useInsertionEffect(() => {
     const recheck = () => {
       check(true, true)
     }
@@ -814,7 +915,7 @@ function usePartState(
       () => {
         if (!handing?.pending.has(last)) check(false)
       },
-      last.current.props
+      props
     )
     return () => {
       all.delete(recheck)
@@ -862,6 +963,8 @@ type Scope = {
   handle: Handle
   around: Record<string, Props>
   shown?: Record<string, Props>
+  // Reached through a controller, so outside the root.
+  connected?: boolean | undefined
 }
 type Scopes = {
   context: Context<Scope | null>
@@ -882,19 +985,49 @@ function scopeOf(primitive: Primitive) {
   return scope
 }
 
+// The function a provider around each root gave, for a part outside it, and
+// how to render those parts again.
+const givenAround = new WeakMap<object, PartAttributes>()
+const outsiders = new WeakMap<object, Set<() => void>>()
+
+// Conditional hook: Octane gives each hook call site its own slot, so it may
+// start reading once `PartAttributesProvider`'s module loads.
+function useGiven(primitive: Primitive, read = true) {
+  const giving = getGiving()
+  return giving && read ? useContext(giving.context(primitive)) : null
+}
+
+// `slotIn` for the elements the package writes inside a part that a theme
+// styles too, like a calendar's week row.
+function useGivenSlotIn<P extends Primitive>(handle: PrimitiveHandle<P>) {
+  const given = useGiven(handle.primitive)
+  return <S extends SlotName<P>>(
+    name: S,
+    props?: PropsOf<P, S>,
+    user: Props = {}
+  ) =>
+    slotIn(handle, name, props, given ? keepOwn(user, given(name, user)) : user)
+}
+
 /**
  * Shares an instance with the parts inside, for a root that renders no
  * element of its own, like a popover's.
  */
 function HandleScope({
   handle,
+  connected,
   children,
 }: {
   handle: Handle
+  connected?: boolean
   children?: OctaneNode
 }): OctaneNode {
   const { context } = scopeOf(handle.primitive)
-  const scope = useMemo((): Scope => ({ handle, around: {} }), [handle])
+  const owner = stables.get(handle) ?? handle
+  const scope = useMemo(
+    (): Scope => ({ handle: owner, around: {}, connected }),
+    [owner, connected]
+  )
   return createElement(context, { value: scope, children })
 }
 
@@ -932,6 +1065,38 @@ function renderId(render: RenderProp | undefined) {
   return isProps(props) ? props.id : undefined
 }
 
+// Each part's last full render: the element and what it showed, compared
+// with what a later render shows, since a check after a change replaces the
+// committed render's snapshot. `shows` holds every render that returned it.
+const reused = new WeakMap<
+  Part,
+  {
+    shows: WeakSet<object>
+    committed?: object
+    tag: string
+    props: Props
+    slotProps: Props
+    attrs: Attrs
+    snapshot: Props
+    read: Set<string>
+    element: OctaneNode
+  }
+>()
+
+const baseScopes = new WeakMap<Handle, Scope>()
+
+function baseScopeOf(handle: Handle) {
+  const owner = stables.get(handle) ?? handle
+  let scope = baseScopes.get(owner)
+  if (!scope) {
+    scope = { handle: owner, around: {} }
+    baseScopes.set(owner, scope)
+  }
+  return scope
+}
+
+const emptySlotProps: Props = Object.freeze({})
+
 function usePartElement(
   target: Primitive | Handle,
   slot: string,
@@ -947,40 +1112,116 @@ function usePartElement(
     throw new Error(
       `The ${primitive.name} ${slot} part must be used inside its root.`
     )
-  const { render: given, ...rest } = props
-  const render = isRenderProp(given) ? given : undefined
+  // Inside its root, a part takes the nearest provider above it, like one a
+  // toast's own component renders. The root's part and one connected through
+  // a controller, the root's.
+  const nested = scope?.handle === owner && !scope.connected
+  const given = useGiven(primitive, nested) ?? givenAround.get(owner.instance)
+  const [, rerender] = useReducer((count: number) => count + 1, 0)
+  useLayoutEffect(() => {
+    if (nested) return
+    // Only when it rendered with another function than the root's now.
+    const check = () => {
+      if (givenAround.get(owner.instance) !== given) rerender()
+    }
+    let all = outsiders.get(owner.instance)
+    if (!all) outsiders.set(owner.instance, (all = new Set()))
+    all.add(check)
+    check()
+    return () => {
+      all.delete(check)
+    }
+  }, [nested, owner.instance, given])
+  const giving = getGiving()
+  if (given && giving) props = giving.props(given, slot, props)
+  const { render: givenRender, ...rest } = props
+  const render = isRenderProp(givenRender) ? givenRender : undefined
   // An instance a part renders with its handle, like a root's, reaches the parts inside it.
-  const own = useMemo((): Scope => ({ handle: owner, around: {} }), [owner])
-  const inside = scope?.handle === owner ? scope : own
+  const inside = scope?.handle === owner ? scope : baseScopeOf(owner)
   // The parts inside a keyed item take its key as its value, as every adapter's do.
-  const around = keyed.has(slot)
-    ? { ...slotProps, value: slotProps.id }
-    : slotProps
   const provided: Scope = provides.has(slot)
     ? {
-        handle: owner,
-        around: { ...inside.around, [slot]: around },
+        handle: inside.handle,
+        around: {
+          ...inside.around,
+          [slot]: keyed.has(slot)
+            ? { ...slotProps, value: slotProps.id }
+            : slotProps,
+        },
         shown: { ...inside.shown, [slot]: slotProps },
       }
     : inside
   // Read before the state, which takes the part's own id with its attributes.
   const id = renderId(render)
   const user = id === undefined ? rest : { ...rest, id }
+  const needsState =
+    typeof render === "function" ||
+    isStateFunction(props.class) ||
+    isStateFunction(props.className) ||
+    isStateFunction(props.style) ||
+    isStateFunction(props.children)
   const { part, rendered, state } = usePartState(
     owner,
     slot,
     slotProps,
     provided.shown,
-    user
+    user,
+    needsState
   )
   // The React adapter lets go of a removed part's element in a layout cleanup
   // here. Its ref does that in Octane: see `heldRef`.
+  // Before refs attach, and only for a render Octane commits.
+  useInsertionEffect(() => {
+    if (part.props !== slotProps) renderedProps.set(part, slotProps)
+  }, null)
+  useLayoutEffect(() => {
+    const kept = reused.get(part)
+    if (kept?.shows.has(rendered)) kept.committed = rendered
+  }, null)
+  const kept = reused.get(part)
+  // Unchanged since its last commit, like a memoized item when another one is
+  // selected, it hands Octane the same element, so nothing inside renders again.
+  // A render function may call hooks, so it always runs.
+  if (
+    kept?.committed &&
+    kept.tag === tag &&
+    rendered.present &&
+    typeof render !== "function" &&
+    !isStateFunction(props.children) &&
+    sameAttrs(kept.props, props) &&
+    sameAttrs(kept.slotProps, slotProps) &&
+    sameAttrs(kept.attrs, rendered.attrs) &&
+    [...kept.read].every((key) =>
+      core.sameSlotState(rendered.snapshot[key], kept.snapshot[key])
+    )
+  ) {
+    // Read again, so the part still renders when one of them changes.
+    for (const key of kept.read) void state[key]
+    kept.shows.add(rendered)
+    return provided === scope
+      ? kept.element
+      : createElement(context, { value: provided }, kept.element)
+  }
   // A part that shouldn't be in the page, like an unselected tab's panel,
   // renders nothing. The props are made for this render alone, so they
   // resolve in place.
   const element = rendered.present
     ? renderOwn(tag, elementProps(part, rendered.attrs, user), render, state)
     : null
+  if (rendered.present) {
+    reused.set(part, {
+      shows: new WeakSet([rendered]),
+      tag,
+      props,
+      slotProps,
+      attrs: rendered.attrs,
+      snapshot: rendered.snapshot,
+      read: new Set(rendered.read),
+      element,
+    })
+  } else {
+    reused.delete(part)
+  }
   if (provided === scope) return element
   return createElement(context, { value: provided }, element)
 }
@@ -1327,16 +1568,22 @@ function createParts(primitive: Primitive, tags: object) {
   const { root: rootTag, ...partTags } = tagsBySlot(tags)
   const parts: Record<string, (props: Props) => OctaneNode> = {}
 
+  const rootOwn = schema.slots.root ?? {}
+  const hasRootOwn = Object.keys(rootOwn).length > 0
+
   parts.Root = (props: Props) => {
     const [options, rest] = split(props, schema.options)
     const handle = useHandle(primitive, options)
     if (rootTag) {
-      const [slotProps, own] = split(rest, schema.slots.root ?? {})
+      const [slotProps, own] = hasRootOwn
+        ? split(rest, rootOwn)
+        : [emptySlotProps, rest]
       return usePartElement(handle, "root", slotProps, own, rootTag)
     }
     // A root that renders no element of its own, like a popover's, shares
     // its instance with the parts inside.
-    const scope = useMemo((): Scope => ({ handle, around: {} }), [handle])
+    const owner = stables.get(handle) ?? handle
+    const scope = useMemo((): Scope => ({ handle: owner, around: {} }), [owner])
     return createElement(context, { value: scope, children: props.children })
   }
 
@@ -1347,35 +1594,47 @@ function createParts(primitive: Primitive, tags: object) {
       kindOf(spec) === "id" ? [key] : []
     )
     const keyProp = specs.find(([, spec]) => kindOf(spec) === "key")?.[0]
+    const froms = specs.flatMap(([prop, spec]) => {
+      const from = fromOf(spec, prop)
+      return from
+        ? [{ prop, slot: from.slot, fromProp: from.prop, required: from.required }]
+        : []
+    })
+    const hasOwn = specs.length > 0
+    const needsScope = keyProp !== undefined || froms.length > 0
     const label = name + pascal(slot)
-    parts[pascal(slot)] = (props: Props) => {
-      const [slotProps, rest] = split(props, own)
-      // An `id` the slot reads, like a trigger's key, is the element's own too.
-      if (props.id !== undefined) rest.id = props.id
-      // Unique ids for `id` props left out.
-      const made = useId()
-      for (const key of ids)
-        slotProps[key] ??= ids.length > 1 ? `${made}-${key}` : made
-      const scope = useContext(context)
-      // Only a keyed slot reads the api, since reading it wakes an asleep
-      // instance.
-      if (keyProp) {
-        const api = scope?.handle.api
-        if (isListApi(api))
-          slotProps.id ??= api.internal.keyOf(slotProps[keyProp])
-      }
-      for (const [prop, spec] of specs) {
-        const from = fromOf(spec, prop)
-        if (!from || slotProps[prop] !== undefined) continue
-        const around = scope?.around[from.slot]
-        if (!around && from.required)
-          throw new Error(
-            `<${label}> must be used inside <${name}${pascal(from.slot)}>.`
-          )
-        slotProps[prop] = around?.[from.prop]
-      }
-      return usePartElement(primitive, slot, slotProps, rest, tag)
-    }
+    parts[pascal(slot)] = !hasOwn
+      ? (props: Props) =>
+          usePartElement(primitive, slot, emptySlotProps, props, tag)
+      : (props: Props) => {
+          const [slotProps, rest] = split(props, own)
+          // An `id` the slot reads, like a trigger's key, is the element's own too.
+          if (props.id !== undefined) rest.id = props.id
+          // Unique ids for `id` props left out.
+          const made = useId()
+          for (const key of ids)
+            slotProps[key] ??= ids.length > 1 ? `${made}-${key}` : made
+          if (needsScope) {
+            const scope = useContext(context)
+            // Only a keyed slot reads the api, since reading it wakes an asleep
+            // instance.
+            if (keyProp) {
+              const api = scope?.handle.api
+              if (isListApi(api))
+                slotProps.id ??= api.internal.keyOf(slotProps[keyProp])
+            }
+            for (const entry of froms) {
+              if (slotProps[entry.prop] !== undefined) continue
+              const around = scope?.around[entry.slot]
+              if (!around && entry.required)
+                throw new Error(
+                  `<${label}> must be used inside <${name}${pascal(entry.slot)}>.`
+                )
+              slotProps[entry.prop] = around?.[entry.fromProp]
+            }
+          }
+          return usePartElement(primitive, slot, slotProps, rest, tag)
+        }
   }
   return parts
 }
@@ -1404,6 +1663,7 @@ export {
   sharesProps,
   slotIn,
   useAround,
+  useGivenSlotIn,
   useNearest,
   useNearestHandle,
 }
@@ -1411,10 +1671,12 @@ export {
 export {
   createParts,
   mergeProps,
+  PartAttributesProvider,
   renderElement,
   usePart,
   usePrimitive,
   type GenericPartComponent,
+  type PartAttributes,
   type PartComponent,
   type PartNode,
   type PartProps,

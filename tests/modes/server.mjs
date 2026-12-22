@@ -93,10 +93,17 @@ const elements = (text) =>
         .join("")
   )
 // The parts of one primitive, without what only the page's markup gives them.
+// Since beta.25, `renderElement` drops `type="button"` from non-button
+// elements (like `<a>`) on the server, while `checkServer` leaves core's raw
+// slot attribute in place.
 const section = (text, slot) =>
   elements(text)
     .filter((line) => line.includes(`data-slot="${slot}`))
-    .map((line) => line.replace(/ (id|class|aria-label)="(?!ID)[^"]*"/g, ""))
+    .map((line) =>
+      line
+        .replace(/ (id|class|aria-label)="(?!ID)[^"]*"/g, "")
+        .replace(/^(a\b.*) type="button"/, "$1")
+    )
 const compare = (name, slot, mine, cores) => {
   const a = section(mine, slot)
   const b = section(cores, slot)

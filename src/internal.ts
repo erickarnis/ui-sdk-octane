@@ -13,6 +13,7 @@ export {
   sharesProps,
   slotIn,
   useAround,
+  useGivenSlotIn,
   useNearest,
   useNearestHandle as useHandle,
 } from "./primitive.js"

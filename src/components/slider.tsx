@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's slider (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's slider (Apache-2.0, 0.1.0-beta.26).
 import {
   slider as sliderPrimitive,
   type SliderOptions,
@@ -28,6 +28,7 @@ import {
   controlRender,
   useFieldControl,
   useFieldControlId,
+  withLabel,
 } from "./field-context.js"
 import { contentOf, defined } from "./octane.js"
 
@@ -89,6 +90,7 @@ function Slider<Value extends number | number[] = number | number[]>({
   largeStep,
   minStepsBetweenThumbs,
   orientation,
+  thumbAlignment,
   disabled,
   readOnly,
   required,
@@ -121,6 +123,7 @@ function Slider<Value extends number | number[] = number | number[]>({
       largeStep,
       minStepsBetweenThumbs,
       orientation,
+      thumbAlignment,
       disabled: disabled || field?.disabled,
       readOnly,
       required,
@@ -211,7 +214,9 @@ function ThumbInput({
   const { field } = useSlider("SliderThumb")
   // The core writes the input's value, so Octane only renders where it starts.
   const render = (input: Props) => {
-    const merged: Props = field ? field.props(input) : input
+    // A thumb's `aria-label` tells a range's thumbs apart, so a single thumb
+    // still takes the field's label.
+    const merged: Props = field ? withLabel(field, {}).props(input) : input
     const { value, ...rest } = merged
     const attrs: Props = { ...rest, defaultValue: value }
     return <input {...attrs} />

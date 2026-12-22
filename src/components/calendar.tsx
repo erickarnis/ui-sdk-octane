@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's calendar (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's calendar (Apache-2.0, 0.1.0-beta.26).
 import {
   calendar as calendarPrimitive,
   type CalendarDayState,
@@ -19,7 +19,7 @@ import {
   type ComponentProps,
   type OctaneNode,
 } from "octane"
-import * as internal from "../internal.js"
+import { useGivenSlotIn } from "../internal.js"
 import {
   renderElement,
   usePart,
@@ -307,8 +307,9 @@ function CalendarWeekdays({
 }): OctaneNode {
   const calendar = useCalendar("CalendarWeekdays")
   const { offset, state } = useGrid("CalendarWeekdays")
+  const slot = useGivenSlotIn(calendar)
   // Read now: JSX reads its children only when Octane renders the element.
-  const row = internal.slotIn(calendar, "weekdays", { id: String(offset) })
+  const row = slot("weekdays", { id: String(offset) })
   const weekdays = state.weekdays.map((weekday, index) => (
     <Fragment key={weekday}>
       {children ? children(index) : <CalendarWeekday index={index} />}
@@ -354,9 +355,10 @@ function CalendarWeeks({
 }): OctaneNode {
   const calendar = useCalendar("CalendarWeeks")
   const { offset, state } = useGrid("CalendarWeeks")
+  const slot = useGivenSlotIn(calendar)
   // Read now: JSX reads its children only when Octane renders the element.
   const weeks = state.weeks.map((week, index) => {
-    const row = internal.slotIn(calendar, "week", { id: `${offset}-${index}` })
+    const row = slot("week", { id: `${offset}-${index}` })
     const cells = week.map((cell) =>
       cell.hidden ? (
         <td key={cell.date} />

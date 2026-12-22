@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's navigation-menu (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's navigation-menu (Apache-2.0, 0.1.0-beta.26).
 // The type parameter of the menu's value is left out, as in this adapter's
 // parts.
 import {
@@ -244,6 +244,7 @@ export type {
   NavigationMenuContentProps,
   NavigationMenuContentState,
   NavigationMenuController,
+  NavigationMenuIndicatorProps,
   NavigationMenuIndicatorState,
   NavigationMenuItemProps,
   NavigationMenuItemState,

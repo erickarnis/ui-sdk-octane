@@ -16,7 +16,7 @@ await withSite("StrictMode", async ({ check, open }) => {
     )
     const log = await page.evaluate(() => window.modes.probeLog)
     check(`${render}: each part's instance is made and bound once`, log.made === 2 && log.bound === 2 && log.unbound === 0 && log.destroyed === 0, JSON.stringify(log))
-    const live = await page.evaluate(() => window.modes.agent.snapshot().filter((c) => !c.offPage).length)
+    const live = await page.evaluate(() => window.modes.agent.snapshot().filter((c) => !c.offPage && c.component !== "closed").length)
     check(`${render}: three instances are kept`, live === 3, String(live))
     await page.click("#free")
     await page.click("#held")

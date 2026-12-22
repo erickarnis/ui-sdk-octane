@@ -8,8 +8,8 @@ import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
-/** "chore: version packages (beta) (#1049)", which published 0.1.0-beta.17. */
-export const commit = "d850982bd8aed202e07009825c3d9daf643fa24e"
+/** "chore: version packages (beta) (#2170)", which published 0.1.0-beta.26. */
+export const commit = "c6507be6c850ecf69147101ec01d8b8aeff181c6"
 export const upstream = fileURLToPath(new URL("../.upstream/", import.meta.url))
 
 const git = (...args) =>

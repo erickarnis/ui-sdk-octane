@@ -46,8 +46,11 @@ for (const name of names) {
     if (!ok) failed++
     results.push(`${ok ? "ok  " : "FAIL"} ${name}: ${label}${detail === "" ? "" : ` — ${detail}`}`)
   }
+  const mac = process.platform === "darwin"
   const t = {
     page,
+    mac,
+    mod: mac ? "Meta" : "Control",
     check,
     // Passes when `actual` is `expected`, and says what it was either way.
     eq: (label, actual, expected) => {

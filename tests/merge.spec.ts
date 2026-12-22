@@ -16,13 +16,6 @@ test.beforeEach(async ({ both }) => {
     reason: "mergeProps returns className as a list in Octane and a string in React",
   })
   both.allow({ at: "(page)", what: "visible text", reason: "the same list, in the page's text" })
-  // Upstream joins the two as text, so the element's class is the function's
-  // source. The port keeps a function, as upstream does for styles.
-  both.allow({
-    at: "main > p#class-function",
-    what: "attribute class",
-    reason: "a class function merged with a class name stays a function in Octane",
-  })
   await both.open("merge")
 })
 
@@ -75,11 +68,13 @@ test("a style function of state survives a merge with a plain style", async ({ b
   })
 })
 
-test("Octane only: a class function of state survives a merge with a class name", async ({ both }) => {
-  const merged = both.octane.locator("#class-function")
-  await expect(merged).toHaveAttribute("class", "is-idle always")
-  await both.octane.locator("#press").click()
-  await expect(merged).toHaveAttribute("class", "is-pressed always")
+test("a class function of state survives a merge with a class name", async ({ both }) => {
+  await both.step("press", async (page) => {
+    const merged = page.locator("#class-function")
+    await expect(merged).toHaveAttribute("class", "is-idle always")
+    await page.locator("#press").click()
+    await expect(merged).toHaveAttribute("class", "is-pressed always")
+  })
 })
 
 test("handlers all run, the latest source first", async ({ both }) => {

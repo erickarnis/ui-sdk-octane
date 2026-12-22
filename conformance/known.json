@@ -1,8 +1,24 @@
 {
-  "base › tree.a11y.spec.ts › no axe violations with checkboxes": "Fails on @ui-sdk/react 0.1.0-beta.17 too.",
-  "base › tree.a11y.spec.ts › no axe violations with nested branches expanded and an item selected": "Fails on @ui-sdk/react 0.1.0-beta.17 too.",
-  "data › tree.a11y.spec.ts › no axe violations with checkboxes": "Fails on @ui-sdk/react 0.1.0-beta.17 too.",
-  "data › tree.a11y.spec.ts › no axe violations with nested branches expanded and an item selected": "Fails on @ui-sdk/react 0.1.0-beta.17 too.",
-  "ssr › tree.a11y.spec.ts › no axe violations with checkboxes": "Fails on @ui-sdk/react 0.1.0-beta.17 too.",
-  "ssr › tree.a11y.spec.ts › no axe violations with nested branches expanded and an item selected": "Fails on @ui-sdk/react 0.1.0-beta.17 too."
+  "base › stepper.a11y.spec.ts › no axe violations at rest": "Axe reports label-content-name-mismatch on both Octane and @ui-sdk/react 0.1.0-beta.26.",
+  "base › stepper.a11y.spec.ts › no axe violations in a vertical stepper part way through": "Axe reports label-content-name-mismatch on both Octane and @ui-sdk/react 0.1.0-beta.26.",
+  "base › token-input.spec.ts › submit › an input method composing right after a token keeps what it commits": {
+    "darwin": "Control+End leaves the caret at the start in macOS Chromium on both adapters. Meta+ArrowDown passes on both."
+  },
+  "base › tree.a11y.spec.ts › no axe violations with checkboxes": "Axe reports label-content-name-mismatch on both Octane and @ui-sdk/react 0.1.0-beta.26.",
+  "base › tree.a11y.spec.ts › no axe violations with nested branches expanded and an item selected": "Axe reports label-content-name-mismatch on both Octane and @ui-sdk/react 0.1.0-beta.26.",
+  "data › tree.a11y.spec.ts › no axe violations with checkboxes": "Axe reports label-content-name-mismatch on both Octane and @ui-sdk/react 0.1.0-beta.26.",
+  "data › tree.a11y.spec.ts › no axe violations with nested branches expanded and an item selected": "Axe reports label-content-name-mismatch on both Octane and @ui-sdk/react 0.1.0-beta.26.",
+  "portal › token-input.spec.ts › submit › an input method composing right after a token keeps what it commits": {
+    "darwin": "Control+End leaves the caret at the start in macOS Chromium on both adapters. Meta+ArrowDown passes on both."
+  },
+  "ssr › stepper.a11y.spec.ts › no axe violations at rest": "Axe reports label-content-name-mismatch on both Octane and @ui-sdk/react 0.1.0-beta.26.",
+  "ssr › stepper.a11y.spec.ts › no axe violations in a vertical stepper part way through": "Axe reports label-content-name-mismatch on both Octane and @ui-sdk/react 0.1.0-beta.26.",
+  "ssr › token-input.spec.ts › submit › an input method composing right after a token keeps what it commits": {
+    "darwin": "Control+End leaves the caret at the start in macOS Chromium on both adapters. Meta+ArrowDown passes on both."
+  },
+  "ssr › token-input.ssr.spec.ts › text typed before hydration stays, beside the tokens": {
+    "darwin": "ControlOrMeta+End leaves the caret at the start in macOS Chromium on both adapters. Meta+ArrowDown passes on both."
+  },
+  "ssr › tree.a11y.spec.ts › no axe violations with checkboxes": "Axe reports label-content-name-mismatch on both Octane and @ui-sdk/react 0.1.0-beta.26.",
+  "ssr › tree.a11y.spec.ts › no axe violations with nested branches expanded and an item selected": "Axe reports label-content-name-mismatch on both Octane and @ui-sdk/react 0.1.0-beta.26."
 }

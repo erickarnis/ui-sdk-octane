@@ -59,6 +59,6 @@ export default async function tree(t) {
   const mitems = "#mtree [role=treeitem]"
   t.eq("multiple: multiselectable, from paths", (await t.attr("#mtree", "aria-multiselectable")) + " " + (await t.count(mitems)), "true 2")
   await page.locator(mitems).first().click()
-  await page.locator(mitems).last().click({ modifiers: ["Control"] })
+  await page.locator(mitems).last().click({ modifiers: [t.mod] })
   t.eq("multiple: Control+click adds to the selection", await t.text("#mtree-value"), "a,b")
 }

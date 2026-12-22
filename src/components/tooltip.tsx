@@ -1,10 +1,12 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's tooltip (Apache-2.0, 0.1.0-beta.13). The
+// Ported from @ui-sdk/react's tooltip (Apache-2.0, 0.1.0-beta.26). The
 // content's payload type parameter is left out, as in this adapter's parts.
 import type { SlotDefinition } from "@ui-sdk/core"
+import * as core from "@ui-sdk/core/renderer"
 import type { BaseSlotProps } from "@ui-sdk/core/renderer"
 import {
   tooltip as tooltipPrimitive,
+  type TooltipArrowState,
   type TooltipContentProps,
   type TooltipContentState,
   type TooltipOptions,
@@ -14,7 +16,7 @@ import {
   type TooltipTriggerState,
 } from "@ui-sdk/core/tooltip"
 import { createContext, useContext, type OctaneNode } from "octane"
-import { HandleScope, useNearest } from "../internal.js"
+import { HandleScope, useHandle, useNearest } from "../internal.js"
 import {
   createParts,
   renderElement,
@@ -59,7 +61,7 @@ const tooltip = tooltipPrimitive as unknown as ((
 ) => TooltipInstance) &
   Pick<Raw, keyof Raw>
 
-const parts = createParts(tooltip, { trigger: "button", arrow: "div" })
+const parts = createParts(tooltip, { trigger: "button" })
 
 // Where the popup renders. Set on <Tooltip> or <TooltipContent>.
 const ContainerContext = createContext<PopupContainer>(undefined)
@@ -147,7 +149,13 @@ function TooltipContent({
 /**
  * An arrow on the tooltip's edge that points at its trigger.
  */
-const TooltipArrow = parts.Arrow
+function TooltipArrow(
+  props: PartProps<"div", TooltipArrowState>
+): OctaneNode {
+  const owner = useHandle(tooltip)
+  owner.instance.use(core.tooltipArrow)
+  return usePart(owner, "arrow", {}, props)
+}
 
 const text = (state: TooltipShortcutState) => state.text
 
@@ -156,8 +164,10 @@ function ShortcutPart({
   children = text,
   ...props
 }: PartProps<"span", TooltipShortcutState> & TooltipShortcutProps) {
+  const owner = useHandle(tooltip)
+  owner.instance.use(core.tooltipShortcut)
   return usePart(
-    tooltip,
+    owner,
     "shortcut",
     defined({ shortcut }),
     { ...props, children },

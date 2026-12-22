@@ -1,14 +1,16 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's combobox (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's combobox (Apache-2.0, 0.1.0-beta.26).
 // `Combobox` reads its children for a `ComboboxContent` and for its items'
 // labels, so it is marked `descriptorChildren`: Octane then hands it the
 // children written in a template as elements, not as a compiled block. The
 // rest take theirs as a block, which they only render.
 import {
   combobox as comboboxPrimitive,
+  type ComboboxArrowState,
   type ComboboxChipProps,
   type ComboboxChipState,
   type ComboboxChipsOverflowState,
+  type ComboboxClearProps,
   type ComboboxClearState,
   type ComboboxContentProps,
   type ComboboxContentState,
@@ -18,9 +20,13 @@ import {
   type ComboboxInputState,
   type ComboboxItemIconProps,
   type ComboboxItemIconState,
+  type ComboboxItemIndicatorProps,
+  type ComboboxItemIndicatorState,
   type ComboboxItemTextState,
   type ComboboxOptions,
   type ComboboxSelectAllState,
+  type ComboboxStatusState,
+  type ComboboxTriggerState,
   type ComboboxValueProps,
   type ComboboxValueState,
   type ListData,
@@ -37,7 +43,13 @@ import {
   useState,
   type OctaneNode,
 } from "octane"
-import { HandleScope, useAround, useHandle, useNearest } from "../internal.js"
+import {
+  HandleScope,
+  sharesProps,
+  useAround,
+  useHandle,
+  useNearest,
+} from "../internal.js"
 import {
   createParts,
   usePart,
@@ -48,11 +60,16 @@ import {
   hasChild,
   learnLabels,
   notLabel,
+  NotPlaced,
   Placed,
   usePlaceContent,
   usePlacedContent,
 } from "./children.js"
-import { controlRender, useFieldControl } from "./field-context.js"
+import {
+  controlRender,
+  FieldContext,
+  useFieldControl,
+} from "./field-context.js"
 import { FormInputs } from "./form-inputs.js"
 import { ListItems, type ListParts } from "./list-items.js"
 import { markSegments, textToMark } from "./list-text.js"
@@ -65,27 +82,22 @@ import {
 import {
   inSheetHeader,
   renderPopup,
-  sheetHeader,
   SheetHeaderContext,
-  sheetViewport,
   useControllerEntry,
   useOwnContainer,
   usePopupContainer,
+  useSheetHeader,
+  useSheetViewport,
   type PopupContainer,
 } from "./popup.js"
 
 const parts = createParts(comboboxPrimitive, {
-  label: "label",
-  trigger: "button",
   item: "div",
-  "item-indicator": "span",
   group: "div",
   "group-label": "div",
   separator: "div",
-  status: "div",
-  clear: "button",
-  arrow: "div",
 })
+sharesProps(comboboxPrimitive, "item")
 
 const ContainerContext = createContext<PopupContainer>(undefined)
 const ChipContext = createContext<{ value: unknown } | null>(null)
@@ -125,22 +137,24 @@ const Combobox = descriptorChildren(function Combobox<
     })
   )
   useControllerEntry(options.controller, combobox)
-  learnLabels(combobox.api.internal, children, itemDecorations)
+  learnLabels(combobox.api.internal, children)
   const [headerElement, setHeader] = useState<HTMLElement | null>(null)
   const header = useMemo(() => [headerElement, setHeader] as const)
-  // A data combobox renders its list, unless the app placed a ComboboxContent:
-  // in the markup, or inside a component of its own.
-  const found = hasChild(children, ComboboxContent)
-  const [placed, place] = usePlacedContent(!!options.items && !found)
-  const own = placed || found
+  // A data combobox renders its list, unless the app placed a ComboboxContent
+  // or a ComboboxList: in the markup, or inside a component of its own.
+  const found =
+    hasChild(children, ComboboxContent) || hasChild(children, ComboboxList)
+  const [place, own] = usePlacedContent(!!options.items && !found)
   return (
     <HandleScope handle={combobox}>
       <ContainerContext value={container}>
         <SheetHeaderContext value={header}>
           <Placed value={place}>{children}</Placed>
-          <Placed value={null}>
-            {options.items && !own ? <ComboboxContent /> : null}
-          </Placed>
+          {options.items && !found ? (
+            <NotPlaced own={own}>
+              <ComboboxContent />
+            </NotPlaced>
+          ) : null}
           <FormInputs handle={combobox} />
         </SheetHeaderContext>
       </ContainerContext>
@@ -151,7 +165,9 @@ const Combobox = descriptorChildren(function Combobox<
 /**
  * A visible label for the input.
  */
-const ComboboxLabel = parts.Label
+function ComboboxLabel(props: PartProps<"label">): OctaneNode {
+  return usePart(comboboxPrimitive, "label", {}, props, "label")
+}
 
 /**
  * The text input that filters the list and holds the chosen item's label.
@@ -176,7 +192,13 @@ function ComboboxInput({
 /**
  * A button that opens and closes the list, out of the tab order.
  */
-const ComboboxTrigger = parts.Trigger
+function ComboboxTrigger(
+  props: PartProps<"button", ComboboxTriggerState>
+): OctaneNode {
+  const combobox = useCombobox()
+  combobox.instance.use(core.comboboxTrigger)
+  return usePart(combobox, "trigger", {}, props, "button")
+}
 
 /**
  * The popup that holds the list, positioned against the input.
@@ -209,19 +231,20 @@ function ComboboxContent({
     anchor,
     keepMounted,
   })
-  const [, setHeader] = useContext(SheetHeaderContext)
+  const header = useSheetHeader(combobox)
+  const viewport = useSheetViewport(combobox, render)
   // Reading the part's state subscribes, so items that arrive after the
   // combobox rendered still render the list. `combobox.state` doesn't subscribe.
   const body = (state: ComboboxContentState) => {
     // Read now: JSX reads a property only when Octane renders the element.
-    const header = sheetHeader(combobox, setHeader)
+    const headerElement = header()
     const list =
       children !== undefined
         ? contentOf(children, state)
         : state.items && combobox.state.items && <ComboboxList />
     return (
       <>
-        {header}
+        {headerElement}
         {list}
       </>
     )
@@ -229,9 +252,14 @@ function ComboboxContent({
   const element = usePart(combobox, "content", content, {
     ...props,
     children: body,
-    render: sheetViewport(combobox, render),
+    render: viewport,
   })
-  return element && renderPopup(element, target)
+  // A field around the combobox doesn't reach into its popup: an input there searches the list.
+  return (
+    element && (
+      <FieldContext value={null}>{renderPopup(element, target)}</FieldContext>
+    )
+  )
 }
 
 /**
@@ -241,6 +269,7 @@ function ComboboxList({
   children = listItems,
   ...props
 }: PartProps<"div", ComboboxContentState, OctaneNode>): OctaneNode {
+  usePlaceContent()
   return usePart(comboboxPrimitive, "list", {}, { ...props, children })
 }
 
@@ -261,6 +290,8 @@ function ComboboxItemText({
   children,
   ...props
 }: PartProps<"span", ComboboxItemTextState, OctaneNode>): OctaneNode {
+  const combobox = useCombobox()
+  combobox.instance.use(core.comboboxItemText)
   const item = useAround(comboboxPrimitive, "item")
   if (!item)
     throw new Error("<ComboboxItemText> must be used inside <ComboboxItem>.")
@@ -271,7 +302,7 @@ function ComboboxItemText({
     ? children
     : (state: ComboboxItemTextState) => markSegments(state.segments)
   return usePart(
-    comboboxPrimitive,
+    combobox,
     "item-text",
     part,
     { ...props, children: content },
@@ -298,10 +329,34 @@ function ComboboxSelectAll({
 /**
  * The check inside a selected item. Rendered while it's selected, or always with `keepMounted`.
  */
-const ComboboxItemIndicator = parts.ItemIndicator
-
-// Parts inside an item that aren't its label.
-const itemDecorations = new Set<unknown>([ComboboxItemIndicator])
+const ComboboxItemIndicator = /* @__PURE__ */ notLabel(
+  function ComboboxItemIndicator({
+    keepMounted,
+    ...props
+  }: PartProps<"span", ComboboxItemIndicatorState, OctaneNode> &
+    ComboboxItemIndicatorProps): OctaneNode {
+    const combobox = useCombobox()
+    combobox.instance.use(core.comboboxItemIndicator)
+    const item = useAround(comboboxPrimitive, "item")
+    if (!item)
+      throw new Error(
+        "<ComboboxItemIndicator> must be used inside <ComboboxItem>."
+      )
+    const id = useId()
+    const value = item.value
+    return usePart(
+      combobox,
+      "item-indicator",
+      defined({
+        id,
+        item: typeof value === "string" ? value : undefined,
+        keepMounted,
+      }),
+      props,
+      "span"
+    )
+  }
+)
 
 /**
  * An icon inside an item. `ComboboxValueIcon` shows the selected item's next to the input. Screen
@@ -383,29 +438,40 @@ function ComboboxEmpty({
   children,
   ...props
 }: PartProps<"div", ComboboxEmptyState, OctaneNode>): OctaneNode {
+  const combobox = useCombobox()
+  combobox.instance.use(core.comboboxEmpty)
   const content = (state: ComboboxEmptyState) =>
     isContentFunction(children)
       ? children(state)
       : state.empty
         ? children
         : null
-  return usePart(
-    comboboxPrimitive,
-    "empty",
-    {},
-    { ...props, children: content }
-  )
+  return usePart(combobox, "empty", {}, { ...props, children: content })
 }
 
 /**
  * A polite live region for loading and result counts. Its content is yours, usually a function of its state.
  */
-const ComboboxStatus = parts.Status
+function ComboboxStatus(
+  props: PartProps<"div", ComboboxStatusState, OctaneNode>
+): OctaneNode {
+  const combobox = useCombobox()
+  combobox.instance.use(core.comboboxStatus)
+  return usePart(combobox, "status", {}, props)
+}
 
 /**
  * A button that empties the input and selects nothing. Shown while there's something to clear.
  */
-const ComboboxClear = parts.Clear
+function ComboboxClear({
+  keepMounted,
+  ...props
+}: PartProps<"button", ComboboxClearState, OctaneNode> &
+  ComboboxClearProps): OctaneNode {
+  const combobox = useCombobox()
+  combobox.instance.use(core.comboboxClear)
+  return usePart(combobox, "clear", defined({ keepMounted }), props, "button")
+}
 
 /**
  * The selected value, as a function of its state, like one chip per value. Without children, the labels joined with commas, or "France, Chile and 2 more" with `maxLabels`. Renders no element of its own.
@@ -417,6 +483,8 @@ function ComboboxValue({
 }: ComboboxValueProps & {
   children?: Content<ComboboxValueState>
 }): OctaneNode {
+  const combobox = useCombobox()
+  combobox.instance.use(core.comboboxValue)
   // Its state, without an element.
   const value = (_props: unknown, state: ComboboxValueState) => {
     // Read now: JSX reads a property only when Octane renders the element.
@@ -425,7 +493,7 @@ function ComboboxValue({
     return <>{shown}</>
   }
   return usePart(
-    comboboxPrimitive,
+    combobox,
     "value",
     defined({ maxLabels, getMoreLabel }),
     { render: value }
@@ -500,7 +568,13 @@ function ComboboxChipRemove({
 /**
  * An arrow on the popup's edge that points at the input.
  */
-const ComboboxArrow = parts.Arrow
+function ComboboxArrow(
+  props: PartProps<"div", ComboboxArrowState, OctaneNode>
+): OctaneNode {
+  const combobox = useCombobox()
+  combobox.instance.use(core.comboboxArrow)
+  return usePart(combobox, "arrow", {}, props)
+}
 
 /**
  * Renders data items. Used by data comboboxes, and available for custom layouts.
@@ -548,6 +622,7 @@ export type {
   ComboboxPrimitive,
   ComboboxQueryChangeReason,
   ComboboxSelectAllState,
+  ComboboxSharedOptions,
   ComboboxStatusState,
   ComboboxTriggerState,
   ComboboxValue as ComboboxValueData,

@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's alert-dialog (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's alert-dialog (Apache-2.0, 0.1.0-beta.26).
 // From its own module, so an app with only alert dialogs doesn't carry Dialog's presentation.
 import { alertDialog as alertDialogPrimitive } from "@ui-sdk/core/alert-dialog"
 import type {
@@ -9,7 +9,11 @@ import type {
   DialogOptions,
 } from "@ui-sdk/core/dialog"
 import type { OctaneNode } from "octane"
-import { dialogParts, type TriggerPartProps } from "./dialog-parts.js"
+import {
+  dialogParts,
+  dialogShortcut,
+  type TriggerPartProps,
+} from "./dialog-parts.js"
 
 // The alert dialog's slots and state are the dialog's. Only its options are narrower.
 const alertParts = dialogParts(
@@ -74,7 +78,12 @@ const AlertDialogClose = alertParts.Close
 /**
  * Shows a trigger's shortcut inside the trigger.
  */
-const AlertDialogShortcut = alertParts.Shortcut
+const AlertDialogShortcut = /* @__PURE__ */ dialogShortcut(
+  // SAFETY: core builds the alert dialog from the dialog's slots and state;
+  // its type differs only in taking fewer options, which `AlertDialog` checks.
+  alertDialogPrimitive as unknown as typeof dialogPrimitive,
+  "AlertDialog"
+)
 
 export {
   confirm,

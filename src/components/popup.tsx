@@ -13,8 +13,10 @@ import * as core from "@ui-sdk/core/renderer"
 import {
   cloneElement,
   createContext,
+  createElement,
   createPortal,
   isValidElement,
+  useCallback,
   useContext,
   useLayoutEffect,
   useState,
@@ -22,7 +24,7 @@ import {
   type OctaneNode,
 } from "octane"
 import * as internal from "../internal.js"
-import { HandleScope, useNearest } from "../internal.js"
+import { HandleScope, useGivenSlotIn, useNearest } from "../internal.js"
 import {
   renderElement,
   type PrimitiveHandle,
@@ -39,6 +41,12 @@ type PopupContainer = Element | DocumentFragment | null | undefined
 // The container the nearest popup above renders into. Popups inside it render
 // there too, like a menu inside a portaled popover, unless they name their own.
 const InheritedContainer = createContext<PopupContainer>(undefined)
+
+// The element of the popup around, which popups inside it render in, though
+// a container takes them elsewhere in the page.
+const PopupAround = createContext<(() => Node | undefined) | undefined>(
+  undefined
+)
 
 // A popup's container: its own, else the one the popup around it renders into.
 function usePopupContainer(own: PopupContainer) {
@@ -66,7 +74,8 @@ function Popup({
   container: PopupContainer
 }): OctaneNode {
   const target = core.portalTarget(container)
-  const [tree] = useState(followTree)
+  const around = useContext(PopupAround)
+  const [tree] = useState(() => followTree(around))
   // Tells the follower when Octane shows or hides the tree. Hiding it runs
   // this cleanup, and showing it again runs the effect.
   useLayoutEffect(() => {
@@ -74,16 +83,18 @@ function Popup({
     return tree.hidden
   })
   // A part's element carries the part's ref in its props, joined here by the
-  // one that follows the tree.
+  // one that follows the tree. That one goes first: the part's ref shows the
+  // popup above the ones inside it, found through this one's element.
   const tracked = isValidElement(element)
     ? cloneElement(element, {
-        ref: internal.mergeRefs(refOf(element), tree.track),
+        ref: internal.mergeRefs(tree.own, refOf(element)),
       })
     : element
+  const inside = <PopupAround value={tree.element}>{tracked}</PopupAround>
   const content = container ? (
-    <InheritedContainer value={container}>{tracked}</InheritedContainer>
+    <InheritedContainer value={container}>{inside}</InheritedContainer>
   ) : (
-    tracked
+    inside
   )
   return target ? createPortal(content, target) : content
 }
@@ -112,15 +123,24 @@ type Tree =
 // tree, which never reach a portal under one of them, and leaves a popup in
 // the top layer. Left there, a popup would stay shown and focused over what
 // replaced its tree.
-function followTree() {
+function followTree(around: (() => Node | undefined) | undefined) {
   let els: HTMLElement[] = []
+  let own: HTMLElement | undefined
   let tree: Tree = { at: "leaving" }
+  const track = (next: Element | null) => {
+    if (next instanceof HTMLElement && !els.includes(next))
+      els = [...els.filter((el) => el.isConnected), next]
+  }
   return {
     // The ref for the popup's element.
-    track(next: Element | null) {
-      if (next instanceof HTMLElement && !els.includes(next))
-        els = [...els.filter((el) => el.isConnected), next]
+    own(next: Element | null) {
+      if (next instanceof HTMLElement && next !== own) {
+        own = next
+        if (around) core.renderedAt(next, around)
+      }
+      track(next)
     },
+    element: () => own,
     shown() {
       if (tree.at === "hidden") tree.show()
       tree = { at: "shown" }
@@ -177,24 +197,35 @@ function hide(el: HTMLElement) {
  * into the top layer. Its attributes are a subset of the content's, so the
  * content's render keeps it current.
  */
-function sheetViewport<State extends object>(
+function useSheetViewport<State extends object>(
   popup: Handle,
   render?: RenderProp<State>
 ) {
+  const slot = useGivenSlotIn(popup)
+  const around = useContext(PopupAround)
+  // The content binds before its viewport ref. Core needs the parent then
+  // to stack a portaled drawer opened without a trigger.
+  const place = useCallback((el: Element | null) => {
+    if (el && around) core.renderedAt(el, around)
+  })
   return (props: Props, state: State) => {
-    const element = renderElement("div", props, render, state)
-    return internal.presentIn(popup, "viewport") ? (
-      <div {...internal.slotIn(popup, "viewport", {})}>{element}</div>
-    ) : (
-      element
-    )
+    const sheet = internal.presentIn(popup, "viewport")
+    const content = sheet && around
+      ? { ...props, ref: internal.mergeRefs(place, props.ref) }
+      : props
+    const element = renderElement("div", content, render, state)
+    // Popup clones the viewport to track nested portals. Compiled JSX here
+    // produces a scoped block, which cannot take the tracking ref.
+    return sheet
+      ? createElement("div", { ...slot("viewport", {}), children: element })
+      : element
   }
 }
 
 /**
  * Where an input renders while its popup presents as a sheet: in a header the
  * content renders at its top. The root keeps the header element, the content
- * renders it with `sheetHeader`, and the input renders into it with
+ * renders it with `useSheetHeader`, and the input renders into it with
  * `inSheetHeader`, so there's one input at a time.
  */
 const SheetHeaderContext = createContext<
@@ -202,13 +233,13 @@ const SheetHeaderContext = createContext<
 >([null, () => {}])
 
 /** The header at the top of a sheet's content, while the popup's `header` slot is present. */
-function sheetHeader(
-  popup: Handle,
-  setHeader: (header: HTMLElement | null) => void
-) {
-  return internal.presentIn(popup, "header") ? (
-    <div {...internal.slotIn(popup, "header", {}, { ref: setHeader })} />
-  ) : null
+function useSheetHeader(popup: Handle) {
+  const [, setHeader] = useContext(SheetHeaderContext)
+  const slot = useGivenSlotIn(popup)
+  return () =>
+    internal.presentIn(popup, "header") ? (
+      <div {...slot("header", {}, { ref: setHeader })} />
+    ) : null
 }
 
 /** Renders an input into the sheet's header while there is one. */
@@ -239,7 +270,13 @@ function Connected({
   if (!handle) return fallback()
   // Always in a scope of its own with a controller, so its element stays when
   // that controller's instance takes over from the nearest one.
-  return controller ? <HandleScope handle={handle}>{children}</HandleScope> : children
+  return controller ? (
+    <HandleScope handle={handle} connected>
+      {children}
+    </HandleScope>
+  ) : (
+    children
+  )
 }
 
 export { useControllerEntry, useControllerTarget } from "./controller-target.js"
@@ -249,9 +286,9 @@ export {
   inSheetHeader,
   type PopupContainer,
   renderPopup,
-  sheetHeader,
   SheetHeaderContext,
-  sheetViewport,
   useOwnContainer,
   usePopupContainer,
+  useSheetHeader,
+  useSheetViewport,
 }

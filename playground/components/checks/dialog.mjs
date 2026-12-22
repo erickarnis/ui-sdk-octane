@@ -42,7 +42,7 @@ export default async function dialog(t) {
   t.eq("controlled: opened from outside", await t.count("#cdlg"), 1)
   t.eq("a dialog opened from outside moves focus inside", await t.active(), "cdlg-close")
   await page.click("#cdlg-close")
-  await page.keyboard.press("Control+j")
+  await page.keyboard.press(`${t.mod}+j`)
   await t.settle()
   t.eq("the trigger's shortcut opens it", await t.count("#cdlg"), 1)
   await t.press("Escape")

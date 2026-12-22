@@ -9,7 +9,7 @@ export default async function menu(t) {
   t.eq("opening with the keyboard focuses the first item", await t.active(), "m-cut")
   t.eq("roles of the items", [await t.attr("#m-cut", "role"), await t.attr("#m-bold", "role"), await t.attr("#m-small", "role"), await t.attr("#m-sep", "role"), await t.attr("#m-group", "role")].join(" "), "menuitem menuitemcheckbox menuitemradio separator group")
   t.eq("a group is named by its label", await t.attr("#m-group", "aria-labelledby"), "m-group-label")
-  t.eq("a shortcut is announced and shown", [await t.attr("#m-cut", "aria-keyshortcuts"), await t.attr("#m-cut [data-slot=menu-shortcut]", "aria-hidden")].join(" "), "Control+X true")
+  t.eq("a shortcut is announced and shown", [await t.attr("#m-cut", "aria-keyshortcuts"), await t.attr("#m-cut [data-slot=menu-shortcut]", "aria-hidden")].join(" "), `${t.mod}+X true`)
   await t.press("ArrowDown")
   t.eq("ArrowDown moves to the next item", await t.active(), "m-copy")
   await t.press("ArrowDown")

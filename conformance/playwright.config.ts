@@ -8,6 +8,7 @@
 //   pnpm conformance tabs       one component's specs
 import { defineConfig } from "@playwright/test"
 import {
+  agentRules,
   countGates,
   kitchenSinks,
   specsThatSkip,
@@ -65,7 +66,8 @@ export default defineConfig<Options>({
     {
       name: `${adapter}-data`,
       use: { baseURL: origins[adapter], framework: "react-data" },
-      testIgnore: specsThatSkip("react-data"),
+      // Upstream compares each framework’s base fixtures only.
+      testIgnore: [agentRules, ...specsThatSkip("react-data")],
     },
     {
       name: `${adapter}-portal`,
@@ -83,7 +85,7 @@ export default defineConfig<Options>({
     {
       name: `${adapter}-ssr`,
       use: { baseURL: origins[adapter], framework: "react-ssr" },
-      testIgnore: specsThatSkip("react-ssr"),
+      testIgnore: [agentRules, ...specsThatSkip("react-ssr")],
     },
     {
       name: `${adapter}-sheet`,

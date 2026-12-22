@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's trigger-menu (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's trigger-menu (Apache-2.0, 0.1.0-beta.26).
 // `TriggerMenu` reads its children for a `TriggerMenuContent`, so it is
 // marked `descriptorChildren`: Octane then hands it the children written in a
 // template as elements, not as a compiled block. The rest take theirs as a
@@ -29,6 +29,7 @@ import {
 } from "../primitive.js"
 import {
   hasChild,
+  NotPlaced,
   Placed,
   usePlaceContent,
   usePlacedContent,
@@ -88,13 +89,16 @@ const TriggerMenu = descriptorChildren(function TriggerMenu<T = string>({
     // A data menu renders its list, unless the app placed a TriggerMenuContent:
     // in the markup, or inside a component of its own.
     const found = hasChild(children, TriggerMenuContent)
-    const [placed, place] = usePlacedContent(!found)
-    const own = placed || found
+    const [place, own] = usePlacedContent(!found)
     return (
       <HandleScope handle={menu}>
         <ContainerContext value={container}>
           <Placed value={place}>{children}</Placed>
-          <Placed value={null}>{own ? null : <TriggerMenuContent />}</Placed>
+          {!found ? (
+            <NotPlaced own={own}>
+              <TriggerMenuContent />
+            </NotPlaced>
+          ) : null}
         </ContainerContext>
       </HandleScope>
     )
@@ -259,6 +263,7 @@ export type {
   EditorChange,
   EditorReplaceOptions,
   ListFilter,
+  ListHighlightDetails,
   ListItem,
   ListSeparator,
   TextEditorAdapter,

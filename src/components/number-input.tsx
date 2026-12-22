@@ -1,5 +1,5 @@
 /** @jsxImportSource octane */
-// Ported from @ui-sdk/react's number-input (Apache-2.0, 0.1.0-beta.13).
+// Ported from @ui-sdk/react's number-input (Apache-2.0, 0.1.0-beta.26).
 import type { Primitive } from "@ui-sdk/core"
 import {
   numberInput as numberInputPrimitive,
@@ -12,6 +12,7 @@ import {
   createPortal,
   useContext,
   useMemo,
+  useState,
   type OctaneNode,
 } from "octane"
 import { extendHandle } from "../internal.js"
@@ -155,17 +156,20 @@ function NumberInputControl({
   "value" | "defaultValue" | "children" | "readOnly"
 >): OctaneNode {
   const numberInput = useNumberInput("NumberInputControl")
-  // The core writes the text as it changes, so Octane only renders where it starts.
+  // The core writes the text as it changes, so Octane only renders where it
+  // starts. A later default would change the text behind Octane's back, and
+  // Octane would then miss the edit that clears it.
+  const [text] = useState(() => numberInput.state.text)
   const control = (input: Props, state: NumberInputState) => {
     const { field } = numberInput
     const [own, element] = field
       ? ownDescription(input, render)
       : [input, render]
     const merged: Props = field ? field.props(own) : own
-    const { value, ...rest } = merged
+    const { value: _, ...rest } = merged
     return renderElement(
       "input",
-      { ...rest, defaultValue: value },
+      { ...rest, defaultValue: text },
       element,
       state
     )

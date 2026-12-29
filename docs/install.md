@@ -14,15 +14,15 @@ Build the adapter from a checkout with `pnpm pack`. Copy the tarball into
 your app's `vendor` directory, then run one of these commands in the app.
 
 ```sh
-pnpm add --save-exact ./vendor/ui-sdk-octane-0.0.2.tgz octane@0.43.0 @ui-sdk/core@0.1.0-beta.26
+pnpm add --save-exact ./vendor/ui-sdk-octane-0.0.3.tgz octane@0.45.0 @ui-sdk/core@0.1.0-beta.26
 ```
 
 ```sh
-npm install --save-exact ./vendor/ui-sdk-octane-0.0.2.tgz octane@0.43.0 @ui-sdk/core@0.1.0-beta.26
+npm install --save-exact ./vendor/ui-sdk-octane-0.0.3.tgz octane@0.45.0 @ui-sdk/core@0.1.0-beta.26
 ```
 
 ```sh
-bun add --exact ./vendor/ui-sdk-octane-0.0.2.tgz octane@0.43.0 @ui-sdk/core@0.1.0-beta.26
+bun add --exact ./vendor/ui-sdk-octane-0.0.3.tgz octane@0.45.0 @ui-sdk/core@0.1.0-beta.26
 ```
 
 `ui-sdk-octane` must be in your project's own `dependencies` or
@@ -126,11 +126,11 @@ not apply to its source. They resolve with `"moduleResolution": "bundler"`,
 
 | ui-sdk-octane | `@ui-sdk/core`           | Octane                            | Node         |
 | ------------- | ------------------------ | --------------------------------- | ------------ |
-| 0.0.2         | `0.1.0-beta.26`, exactly | `>=0.43.0 <0.44.0` (0.43.0)        | `>=22.22.2`  |
+| 0.0.3         | `0.1.0-beta.26`, exactly | `>=0.45.0 <0.46.0` (0.45.0)        | `>=22.22.2`  |
 
 Each release supports the newest Octane at the time and is written for it: the
 components use what that release offers (see "Writing Octane" in AGENTS.md for
-which feature needs which version). 0.43.0 was checked from a packed tarball, in
+which feature needs which version). 0.45.0 was checked from a packed tarball, in
 a Vite project and an Astro project, in development and from a production build
 (`pnpm test:pack`). The Astro project used the `@octanejs/astro` release that
 names that Octane version, with Astro 7 and Vite 8, and mounts the app both in
@@ -139,7 +139,7 @@ hydrated (`client:load`).
 
 The range stops at the newest version checked. Octane releases a minor version
 every few days, and an older, unrelated package named `octane` holds versions
-1.0.0 to 1.0.3 on npm, so an open range such as `>=0.43.0` would also accept
+1.0.0 to 1.0.3 on npm, so an open range such as `>=0.45.0` would also accept
 those. On a newer Octane your package manager reports the unmet peer; npm may
 refuse the install until you pass `--legacy-peer-deps`. A weekly CI job runs
 the same check on the newest Octane; when it passes, the next release raises
@@ -181,5 +181,5 @@ names one core version, as an exact peer dependency:
 ```sh
 pnpm check:package   # publint and attw on the packed tarball
 pnpm test:pack       # install the tarball into fixtures/consumer-* and drive a browser
-pnpm test:pack --octane=0.43.0 --consumer=astro --pm=bun --keep
+pnpm test:pack --octane=0.45.0 --consumer=astro --pm=bun --keep
 ```

@@ -8,7 +8,7 @@ UI SDK ships adapters for React, Vue, Svelte, Solid and Web Components. This is 
 - **Tested against UI SDK’s Playwright suite**, including server rendering. [Known failures](conformance/known.json) also reproduce on the matching React adapter.
 - **Native browser events.** Octane compiles the JSX and infers hook dependencies.
 - **Performance comparisons.** Run `pnpm bench` to compare render time and DOM changes with `@ui-sdk/react` on the same fixtures.
-- **Vite and Astro**, on Octane 0.43.0.
+- **Vite and Astro**, on Octane 0.45.0.
 
 > **Unofficial and experimental.** Not affiliated with Vercel or the Octane project. UI SDK and Octane are both in beta, and each release of this package works with exactly one version of `@ui-sdk/core`. It is not on npm yet.
 

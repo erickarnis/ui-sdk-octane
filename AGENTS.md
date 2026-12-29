@@ -4,7 +4,7 @@ An unofficial Octane adapter for UI SDK (`@ui-sdk/core`, Vercel Labs, beta). `sr
 
 ## Writing Octane
 
-The package targets the newest Octane (0.43.0; the peer range has one minor). What follows was settled from Octane's docs (`differences-from-react.md`, `tsrx-basics.md`, `signals.md`), from what `compile` in `octane/compiler` makes of each style, from Octane's own ports, and from `pnpm bench`. Read `docs/differences-from-react.md` in the Octane repository before changing hooks.
+The package targets the newest Octane (0.45.0; the peer range has one minor). What follows was settled from Octane's docs (`differences-from-react.md`, `tsrx-basics.md`, `signals.md`), from what `compile` in `octane/compiler` makes of each style, from Octane's own ports, and from `pnpm bench`. Read `docs/differences-from-react.md` in the Octane repository before changing hooks.
 
 ### Files
 
